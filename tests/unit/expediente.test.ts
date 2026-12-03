@@ -30,8 +30,8 @@ interface Opciones {
 function api({ rol = 'asesor', cliente = CLIENTE, fallaCliente, eventos = [eventoProximo(2), eventoDeOtroCliente()], avisos = AVISOS, documentos = DOCUMENTOS }: Opciones = {}) {
   return stubFetch((ruta) => {
     const r = ruta as string
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === `/clientes/${CLIENTE.id}`) return fallaCliente ? Promise.reject(errorHttp(fallaCliente, { message: 'Cliente no encontrado.' })) : Promise.resolve(cliente)
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === `/ruta/clientes/${CLIENTE.id}`) return fallaCliente ? Promise.reject(errorHttp(fallaCliente, { message: 'Cliente no encontrado.' })) : Promise.resolve(cliente)
     if (r === `/clientes/${CLIENTE.id}/etapas`) return Promise.resolve(RESPUESTA_ETAPAS)
     if (r === `/clientes/${CLIENTE.id}/documentos`) return Promise.resolve(documentos)
     if (r === '/catalogos/estatus') return Promise.resolve(ESTATUS)

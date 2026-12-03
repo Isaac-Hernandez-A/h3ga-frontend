@@ -29,7 +29,7 @@ function api({ rol = 'asesor', asignadas = ASIGNADAS, candidatos = 'ok', falloPo
   return stubFetch((ruta, o) => {
     const r = ruta as string
     const { method, body } = o as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (r === `/clientes/${CLIENTE.id}/auxiliares` && method === 'GET') return Promise.resolve(lista.map(a => ({ ...a })))
     if (r === `/clientes/${CLIENTE.id}/auxiliares` && method === 'POST') {
       if (falloPost) return Promise.reject(errorHttp(falloPost.status, falloPost.cuerpo))
@@ -39,7 +39,7 @@ function api({ rol = 'asesor', asignadas = ASIGNADAS, candidatos = 'ok', falloPo
     }
     const una = r.match(new RegExp(`^/clientes/${CLIENTE.id}/auxiliares/([^/]+)$`))
     if (una && method === 'PATCH') return Promise.resolve(Object.assign(lista.find(a => a.id === una[1])!, body))
-    if (r === '/auxiliares') return candidatos === 'ok' ? Promise.resolve(AUXILIARES) : Promise.reject(errorHttp(404, { message: 'Cannot GET /api/v1/auxiliares' }))
+    if (r === '/auxiliares') return candidatos === 'ok' ? Promise.resolve(AUXILIARES) : Promise.reject(errorHttp(404, { message: 'Cannot GET /api/auxiliares' }))
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
   })
 }

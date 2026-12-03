@@ -30,7 +30,7 @@ const RESUMEN = { clientes_con_correcciones: 4, documentos_por_subir: 2 }
 function api(clientes = CLIENTES_LISTA, resumen = RESUMEN, falla = false) {
   return stubFetch((ruta) => {
     const r = ruta as string
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API })
     if (r === '/correcciones') return falla ? Promise.reject(errorHttp(500, { message: 'Error' })) : Promise.resolve({ resumen: { ...resumen }, clientes: clientes.map(c => ({ ...c, fases: c.fases.map(f => ({ ...f })) })) })
     if (r === '/avisos') return Promise.resolve([])
     return Promise.reject(errorHttp(404, { message: `sin simular: ${r}` }))
@@ -66,7 +66,7 @@ describe('Correcciones: lista de clientes con correcciones', () => {
 
   it('pide la lista con una sola petición a GET /correcciones', async () => {
     const { fetchMock } = await abrir()
-    const llamadas = (fetchMock.mock.calls as [string, { method: string }][]).filter(([r]) => r !== '/auth/login' && r !== '/avisos')
+    const llamadas = (fetchMock.mock.calls as [string, { method: string }][]).filter(([r]) => r !== '/ruta/auth/login' && r !== '/avisos')
     expect(llamadas.map(([r, o]) => `${o.method} ${r}`)).toEqual(['GET /correcciones'])
   })
 

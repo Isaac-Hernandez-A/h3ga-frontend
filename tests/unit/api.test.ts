@@ -50,10 +50,10 @@ describe('useApi', () => {
   it('usa la dirección de NUXT_PUBLIC_API_BASE y no manda Authorization sin sesión', async () => {
     const fetchMock = stubFetch(() => Promise.resolve({}))
 
-    await useApi().post('/auth/login', { correo_electronico: 'a@b.c', contrasena: 'x' })
+    await useApi().post('/ruta/auth/login', { correo_electronico: 'a@b.c', contrasena: 'x' })
 
     const [ruta, opciones] = fetchMock.mock.calls[0] as [string, { baseURL: string, headers: Record<string, string> }]
-    expect(ruta).toBe('/auth/login')
+    expect(ruta).toBe('/ruta/auth/login')
     expect(opciones.baseURL).toBe(useRuntimeConfig().public.apiBase)
     expect(opciones.headers.Authorization).toBeUndefined()
   })
@@ -72,7 +72,7 @@ describe('useApi', () => {
   it('un 401 sin sesión (login fallido) no redirige ni borra nada: solo lanza el error', async () => {
     stubFetch(() => Promise.reject(errorHttp(401, { message: 'Correo o contraseña incorrectos.' })))
 
-    await expect(useApi().post('/auth/login', {})).rejects.toMatchObject({
+    await expect(useApi().post('/ruta/auth/login', {})).rejects.toMatchObject({
       status: 401,
       mensaje: 'Correo o contraseña incorrectos.',
     })
@@ -104,7 +104,7 @@ describe('useApi', () => {
     )
 
     const error = await useApi()
-      .post('/auth/login', {})
+      .post('/ruta/auth/login', {})
       .catch((e: unknown) => e)
 
     expect(error).toMatchObject({
