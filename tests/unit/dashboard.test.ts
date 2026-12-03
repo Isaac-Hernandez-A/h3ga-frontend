@@ -77,7 +77,7 @@ const RESPUESTAS: Record<Rol, unknown> = {
 function api(rol: Rol, falla = false, respuesta: unknown = RESPUESTAS[rol]) {
   return stubFetch((ruta) => {
     const r = ruta as string
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (r === '/dashboard') return falla ? Promise.reject(errorHttp(500, { message: 'Error' })) : Promise.resolve(JSON.parse(JSON.stringify(respuesta)))
     // Nada más: el resumen ya viene calculado, con nombres y alcance por rol.
     return Promise.reject(errorHttp(404, { message: `sin simular: ${r}` }))
@@ -116,7 +116,7 @@ describe('Dashboard de Inicio', () => {
 
   it('arma todo con una sola petición a GET /dashboard (sin leer clientes, etapas, documentos ni usuarios)', async () => {
     const { fetchMock } = await abrir('supervisor')
-    const llamadas = (fetchMock.mock.calls as Llamada[]).filter(([r]) => r !== '/auth/login')
+    const llamadas = (fetchMock.mock.calls as Llamada[]).filter(([r]) => r !== '/ruta/auth/login')
     expect(llamadas.map(([r, o]) => `${o.method} ${r}`)).toEqual(['GET /dashboard'])
     expect(llamadas[0]![1].query).toEqual({ limite: 50 })
   })

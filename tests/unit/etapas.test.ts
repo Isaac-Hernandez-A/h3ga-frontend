@@ -283,8 +283,8 @@ describe('Cambio de estatus en el expediente', () => {
     return stubFetch((ruta, o) => {
       const r = ruta as string
       const { method, body } = o as Llamada[1]
-      if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-      if (r === `/clientes/${CLIENTE.id}`) return Promise.resolve(CLIENTE)
+      if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+      if (r === `/ruta/clientes/${CLIENTE.id}`) return Promise.resolve(CLIENTE)
       if (r === `/clientes/${CLIENTE.id}/etapas`) return Promise.resolve(etapas)
       if (r === rutaEtapa(5) && method === 'PATCH') {
         if (opciones.rechazo) return Promise.reject(errorHttp(400, { message: 'Bloqueado requiere motivo_rechazo.' }))

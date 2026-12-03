@@ -19,7 +19,7 @@ function api(usuarios = USUARIOS) {
   const lista = usuarios.map(u => ({ ...u }))
   return stubFetch((ruta, opciones) => {
     const { method, body } = opciones as Llamada[1]
-    if (ruta === '/auth/login') {
+    if (ruta === '/ruta/auth/login') {
       return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
     }
     if (ruta === '/usuarios' && method === 'GET') return Promise.resolve(lista)
@@ -231,7 +231,7 @@ describe('Pantalla de usuarios y roles', () => {
   it('si la API falla muestra un mensaje de error con opción de reintentar, en vez de quedarse cargando', async () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
     stubFetch((ruta) => {
-      if (ruta === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
+      if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
       return Promise.reject(errorHttp(500, { message: 'Error interno del servidor' }))
     })
     await useSessionStore().iniciarSesion('laura.hernandez@h3ga.mx', 'secreta123')

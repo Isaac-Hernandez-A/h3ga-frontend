@@ -67,9 +67,9 @@ function api(opciones: Opciones = {}) {
     const r = ruta as string
     const { method, body } = o as Llamada[1]
     const base = `/clientes/${CLIENTE.id}`
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === base && method === 'GET') return Promise.resolve(cliente)
-    if (r === base && method === 'PATCH') return rechazaPatch ? Promise.reject(errorHttp(rechazaPatch.status, rechazaPatch.cuerpo)) : Promise.resolve({ ...(cliente as object), ...body })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === rutaCliente && method === 'GET') return Promise.resolve(cliente)
+    if (r === rutaCliente && method === 'PATCH') return rechazaPatch ? Promise.reject(errorHttp(rechazaPatch.status, rechazaPatch.cuerpo)) : Promise.resolve({ ...(cliente as object), ...body })
     if (r === `${base}/etapas`) return Promise.resolve(RESPUESTA_ETAPAS)
     if (r === `${base}/documentos`) return Promise.resolve(documentos)
     if (r === `${base}/historial-laboral` && method === 'GET') return Promise.resolve(historial)
@@ -118,6 +118,8 @@ async function abrir(paso: number | null = null, opciones: Opciones = {}) {
 }
 const llamadas = (m: Awaited<ReturnType<typeof abrir>>['fetchMock'], metodo: string, ruta: string) => (m.mock.calls as Llamada[]).filter(([r, o]) => r === ruta && o.method === metodo)
 const base = `/clientes/${CLIENTE.id}`
+// El cliente en sí (GET y PATCH) va por /ruta/clientes; sus subrutas (etapas, documentos, correcciones…) siguen bajo /clientes.
+const rutaCliente = `/ruta/clientes/${CLIENTE.id}`
 type Pagina = Awaited<ReturnType<typeof abrir>>['wrapper']
 const campo = (w: Pagina, nombre: string) => w.find(`[name="${nombre}"]`)
 const clic = async (w: Pagina, accion: string) => {
@@ -219,7 +221,7 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
 
     await clic(wrapper, 'continuar') // guarda el paso 1 y avanza
     expect(wrapper.find('[data-paso][aria-current="step"]').text()).toContain('Documentación inicial')
-    expect(llamadas(fetchMock, 'PATCH', base)).toHaveLength(1)
+    expect(llamadas(fetchMock, 'PATCH', rutaCliente)).toHaveLength(1)
 
     await clic(wrapper, 'retroceder')
     expect(wrapper.find('[data-paso][aria-current="step"]').text()).toContain('Datos generales del cliente')
@@ -244,8 +246,8 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
     rutaMock.params.id = CLIENTE.id
     rutaMock.query = {}
     stubFetch((ruta) => {
-      if (ruta === '/auth/login') return Promise.resolve(SESION_API)
-      if (ruta === base) return Promise.reject(errorHttp(404, { message: 'Cliente no encontrado.' }))
+      if (ruta === '/ruta/auth/login') return Promise.resolve(SESION_API)
+      if (ruta === rutaCliente) return Promise.reject(errorHttp(404, { message: 'Cliente no encontrado.' }))
       return Promise.resolve([])
     })
     await useSessionStore().iniciarSesion('ana@ejemplo.com', 'secreta123')
@@ -278,7 +280,7 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
 
       await clic(wrapper, 'guardar')
 
-      const [[, opciones]] = llamadas(fetchMock, 'PATCH', base)
+      const [[, opciones]] = llamadas(fetchMock, 'PATCH', rutaCliente)
       expect(opciones.body).toMatchObject({ telefono: '9990001111', fecha_nacimiento: '1999-03-20', nombre: 'María Elena' })
       for (const ajeno of ['objetivo_cliente', 'observaciones_generales', 'edad', 'asesor_id']) {
         expect(opciones.body, ajeno).not.toHaveProperty(ajeno)
@@ -292,7 +294,7 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
       await clic(wrapper, 'continuar')
 
       expect(wrapper.text()).toMatch(/ingresa el nombre/i)
-      expect(llamadas(fetchMock, 'PATCH', base)).toHaveLength(0)
+      expect(llamadas(fetchMock, 'PATCH', rutaCliente)).toHaveLength(0)
       expect(wrapper.find('[data-paso][aria-current="step"]').text()).toContain('Datos generales del cliente')
     })
 
@@ -372,7 +374,7 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
 
       const [[, put]] = llamadas(fetchMock, 'PUT', `${base}/objetivos-especificos`)
       expect(put.body).toEqual({ objetivo_ids: [2, 5] })
-      const [[, patch]] = llamadas(fetchMock, 'PATCH', base)
+      const [[, patch]] = llamadas(fetchMock, 'PATCH', rutaCliente)
       expect(patch.body).toEqual({ objetivo_cliente: 'mejorar_monto_pension' })
     })
 
@@ -552,7 +554,7 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
 
       await clic(wrapper, 'guardar')
 
-      expect(llamadas(fetchMock, 'PATCH', base)[0]![1].body).toEqual({ semanas_imss_reconocidas: 1630 })
+      expect(llamadas(fetchMock, 'PATCH', rutaCliente)[0]![1].body).toEqual({ semanas_imss_reconocidas: 1630 })
       expect(llamadas(fetchMock, 'PUT', `${base}/historial-laboral`)[0]![1].body).toEqual({
         semanas_issste: 0, salario_promedio: 1562.2, ultimo_patron: 'Cementos del Golfo S.A.B.', vigencia_derechos: 'por_confirmar',
       })
@@ -679,7 +681,7 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
       await campo(wrapper, 'observaciones_generales').setValue('Cliente con prisa')
       await clic(wrapper, 'guardar')
 
-      expect(llamadas(fetchMock, 'PATCH', base)[0]![1].body).toEqual({ observaciones_generales: 'Cliente con prisa' })
+      expect(llamadas(fetchMock, 'PATCH', rutaCliente)[0]![1].body).toEqual({ observaciones_generales: 'Cliente con prisa' })
     })
 
     it('Descargar baja el PDF del F0 con el token y lo guarda con el nombre de la cabecera', async () => {

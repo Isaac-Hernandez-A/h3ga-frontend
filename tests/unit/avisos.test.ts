@@ -56,7 +56,7 @@ function api(rol: Rol = 'asesor', avisos: unknown[] = AVISOS) {
   return stubFetch((ruta, o) => {
     const r = ruta as string
     const { method, query } = o as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (r === '/avisos' && method === 'GET') {
       const filtro = query?.atendido
       return Promise.resolve(lista.filter(a => filtro === undefined || a.atendido === filtro).map(a => ({ ...a })))
@@ -235,7 +235,7 @@ describe('Centro de avisos', () => {
 
   it('solo pide GET /avisos: ya no lee las etapas de cada cliente, la agenda, los clientes ni los usuarios', async () => {
     const { fetchMock } = await abrir('supervisor')
-    expect((fetchMock.mock.calls as Llamada[]).filter(([r]) => r !== '/auth/login').map(([r, o]) => `${o.method} ${r}`)).toEqual(['GET /avisos'])
+    expect((fetchMock.mock.calls as Llamada[]).filter(([r]) => r !== '/ruta/auth/login').map(([r, o]) => `${o.method} ${r}`)).toEqual(['GET /avisos'])
   })
 
   it('sin avisos lo dice', async () => {
@@ -245,7 +245,7 @@ describe('Centro de avisos', () => {
 
   it('si falla la carga muestra un error con reintentar', async () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
-    stubFetch(ruta => ruta === '/auth/login' ? Promise.resolve({ ...SESION_API }) : Promise.reject(errorHttp(500, { message: 'Error' })))
+    stubFetch(ruta => ruta === '/ruta/auth/login' ? Promise.resolve({ ...SESION_API }) : Promise.reject(errorHttp(500, { message: 'Error' })))
     await useSessionStore().iniciarSesion('ana@ejemplo.com', 'secreta123')
     const wrapper = await mountSuspended(AvisosPage)
     await vi.waitFor(() => expect(wrapper.find('[role="alert"]').text()).toMatch(/no se pudieron cargar los avisos/i))

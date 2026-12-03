@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setActivePinia, type Pinia } from 'pinia'
-import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ClientesPage from '~/pages/clientes/index.vue'
 import { useClientes } from '~/composables/useClientes'
@@ -21,8 +20,8 @@ function api(rol: Rol, clientes = CLIENTES) {
   const lista = clientes.map(c => ({ ...c }))
   return stubFetch((ruta, opciones) => {
     const { method, body } = opciones as Llamada[1]
-    if (ruta === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (ruta === '/clientes' && method === 'GET') return Promise.resolve(lista)
+    if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (ruta === '/ruta/clientes' && method === 'GET') return Promise.resolve(lista)
     if (ruta === '/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
     if (ruta === '/avisos') return Promise.resolve([])
     if (ruta === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
@@ -47,7 +46,6 @@ async function abrir(rol: Rol, clientes = CLIENTES) {
 
 const tarjetas = (wrapper: Awaited<ReturnType<typeof abrir>>['wrapper']) => wrapper.findAll('[data-cliente]')
 const llamadas = (fetchMock: Awaited<ReturnType<typeof abrir>>['fetchMock']) => (fetchMock.mock.calls as Llamada[]).map(([ruta, o]) => `${o.method} ${ruta}`)
-const enDocumento = (selector: string) => document.body.querySelector<HTMLElement>(selector)
 
 describe('fechas', () => {
   it('formatearFechaIngreso muestra día, mes abreviado y año sin desfase de zona horaria', () => {
@@ -63,7 +61,7 @@ describe('useClientes', () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
   })
 
-  it('usa las rutas de clientes y de catálogos del backend', async () => {
+  it('usa /ruta/clientes y las rutas de catálogos del backend, y ya no ofrece reasignar', async () => {
     const fetchMock = stubFetch(() => Promise.resolve([]))
     const clientes = useClientes()
 
@@ -71,16 +69,15 @@ describe('useClientes', () => {
     await clientes.obtener('abc')
     await clientes.crear({ nombre: 'A' } as never)
     await clientes.actualizar('abc', { nombre: 'Z' })
-    await clientes.reasignar('abc', 'nuevo-asesor')
     await clientes.catalogos()
+    expect('reasignar' in clientes).toBe(false)
 
     const registro = (fetchMock.mock.calls as Llamada[]).map(([ruta, o]) => `${o.method} ${ruta} ${JSON.stringify(o.body ?? null)}`)
     expect(registro).toEqual([
-      'GET /clientes null',
-      'GET /clientes/abc null',
-      'POST /clientes {"nombre":"A"}',
-      'PATCH /clientes/abc {"nombre":"Z"}',
-      'PATCH /clientes/abc/asesor {"asesor_id":"nuevo-asesor"}',
+      'GET /ruta/clientes null',
+      'GET /ruta/clientes/abc null',
+      'POST /ruta/clientes {"nombre":"A"}',
+      'PATCH /ruta/clientes/abc {"nombre":"Z"}',
       'GET /catalogos/regimenes null',
       'GET /catalogos/leyes-probables null',
       'GET /catalogos/afores null',
@@ -143,7 +140,7 @@ describe('Pantalla de clientes', () => {
     expect(tarjetas(wrapper)).toHaveLength(1)
   })
 
-  it('el botón de alta solo aparece para el Asesor y el de reasignar solo para el Supervisor', async () => {
+  it('el botón de alta solo aparece para el Asesor y ningún rol ve el de reasignar', async () => {
     const asesor = await abrir('asesor')
     expect(asesor.wrapper.find('a[data-accion="nuevo"]').exists()).toBe(true)
     expect(asesor.wrapper.find('button[data-accion="reasignar"]').exists()).toBe(false)
@@ -151,7 +148,7 @@ describe('Pantalla de clientes', () => {
 
     const supervisor = await abrir('supervisor')
     expect(supervisor.wrapper.find('a[data-accion="nuevo"]').exists()).toBe(false)
-    expect(supervisor.wrapper.findAll('button[data-accion="reasignar"]')).toHaveLength(4)
+    expect(supervisor.wrapper.findAll('button[data-accion="reasignar"]')).toHaveLength(0)
     supervisor.wrapper.unmount()
 
     const auxiliar = await abrir('auxiliar')
@@ -192,8 +189,8 @@ describe('Pantalla de clientes', () => {
   it('si no se pueden leer los usuarios, el listado sigue funcionando sin los nombres de asesor', async () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
     stubFetch((ruta) => {
-      if (ruta === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
-      if (ruta === '/clientes') return Promise.resolve(CLIENTES)
+      if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
+      if (ruta === '/ruta/clientes') return Promise.resolve(CLIENTES)
       if (ruta === '/usuarios') return Promise.reject(errorHttp(500, { message: 'Error interno del servidor' }))
       return Promise.resolve([])
     })
@@ -232,47 +229,6 @@ describe('Pantalla de clientes', () => {
     expect(wrapper.text()).toContain('José Ángel')
   })
 
-  it('el Supervisor reasigna un cliente: PATCH /clientes/{id}/asesor y la tarjeta cambia de asesor', async () => {
-    const { wrapper, fetchMock } = await abrir('supervisor')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Ana Pérez'))
-    const maria = () => tarjetas(wrapper).find(t => t.text().includes('María Elena'))!
-
-    await maria().find('button[data-accion="reasignar"]').trigger('click')
-    await vi.waitFor(() => expect(enDocumento('select[name="nuevo-asesor"]')).not.toBeNull())
-    const opciones = [...document.body.querySelectorAll<HTMLOptionElement>('select[name="nuevo-asesor"] option')].map(o => o.textContent?.trim())
-    // Solo asesores activos y distintos del actual: ni el actual, ni el revocado, ni auxiliares o supervisores.
-    expect(opciones.join('|')).toContain('Carlos Montes')
-    expect(opciones.join('|')).toContain('Rosa Vega')
-    expect(opciones.join('|')).not.toContain('Ana Pérez')
-    expect(opciones.join('|')).not.toContain('Baja')
-    expect(opciones.join('|')).not.toContain('Aux')
-    expect(opciones.join('|')).not.toContain('Sara')
-
-    const select = enDocumento('select[name="nuevo-asesor"]') as HTMLSelectElement
-    select.value = ASESOR_B
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await flushPromises()
-    enDocumento('button[data-accion="confirmar-reasignar"]')!.click()
-    await flushPromises()
-
-    const patch = (fetchMock.mock.calls as Llamada[]).find(([ruta, o]) => ruta.endsWith('/asesor') && o.method === 'PATCH')!
-    expect(patch[0]).toBe('/clientes/c1111111-1111-4111-8111-111111111111/asesor')
-    expect(patch[1].body).toEqual({ asesor_id: ASESOR_B })
-    expect(maria().text()).toContain('Carlos Montes')
-    expect(maria().text()).not.toContain('Ana Pérez')
-  })
-
-  it('reasignar no hace nada hasta elegir un asesor', async () => {
-    const { wrapper, fetchMock } = await abrir('supervisor')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Ana Pérez'))
-
-    await tarjetas(wrapper)[0]!.find('button[data-accion="reasignar"]').trigger('click')
-    await vi.waitFor(() => expect(enDocumento('button[data-accion="confirmar-reasignar"]')).not.toBeNull())
-
-    expect((enDocumento('button[data-accion="confirmar-reasignar"]') as HTMLButtonElement).disabled).toBe(true)
-    expect((fetchMock.mock.calls as Llamada[]).some(([, o]) => o.method === 'PATCH')).toBe(false)
-  })
-
   it('con 0 clientes muestra un mensaje de vacío; el Asesor puede dar de alta el primero', async () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
     api('asesor', [])
@@ -287,7 +243,7 @@ describe('Pantalla de clientes', () => {
   it('si la API falla muestra un error con opción de reintentar, en vez de quedarse cargando', async () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
     stubFetch((ruta) => {
-      if (ruta === '/auth/login') return Promise.resolve(SESION_API)
+      if (ruta === '/ruta/auth/login') return Promise.resolve(SESION_API)
       return Promise.reject(errorHttp(500, { message: 'Error interno del servidor' }))
     })
     await useSessionStore().iniciarSesion('ana@ejemplo.com', 'secreta123')

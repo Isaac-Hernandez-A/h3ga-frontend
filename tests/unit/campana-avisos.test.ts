@@ -46,7 +46,7 @@ function api(avisos: unknown[] = AVISOS, falla = false) {
   return stubFetch((ruta, o) => {
     const r = ruta as string
     const { method, query } = (o ?? {}) as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API })
     if (r === '/avisos' && method === 'GET') {
       if (falla) return Promise.reject(errorHttp(500, { message: 'Error' }))
       return Promise.resolve(lista.filter(a => query?.atendido === undefined || a.atendido === query.atendido).map(a => ({ ...a })))

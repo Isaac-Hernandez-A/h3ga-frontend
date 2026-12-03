@@ -89,7 +89,7 @@ export const useSessionStore = defineStore('session', () => {
 
   async function iniciarSesion(correo: string, contrasena: string) {
     const api = useApi()
-    const respuesta = await api.post<SesionRespuesta>('/auth/login', {
+    const respuesta = await api.post<SesionRespuesta>('/ruta/auth/login', {
       correo_electronico: correo,
       contrasena,
     })

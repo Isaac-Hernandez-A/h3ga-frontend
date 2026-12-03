@@ -26,7 +26,6 @@ const ACCIONES_POR_ROL = {
   'f0.ver': ['asesor', 'supervisor'],
   // Diagnóstico especializado F1: solo el Asesor del cliente (las rutas del backend son solo de su rol).
   'f1.ver': ['asesor'],
-  'clientes.reasignar': ['supervisor'],
   'etapas.cambiarEstatus': ['asesor'],
   'auxiliares.autorizar': ['asesor'],
   // Ver quién ayuda en un expediente: el Asesor dueño y el Supervisor (el Auxiliar no puede leer la lista).
