@@ -316,7 +316,7 @@ describe('Cambio de estatus en el expediente', () => {
   const enDocumento = (selector: string) => document.body.querySelector<HTMLElement>(selector)
   const cargasDeEtapas = (m: Awaited<ReturnType<typeof abrir>>['fetchMock']) => (m.mock.calls as Llamada[]).filter(([ruta, o]) => ruta === `/clientes/${CLIENTE.id}/etapas` && o.method === 'GET').length
 
-  it('el botón de cambio de estatus solo aparece para el Asesor; el historial lo ven todos', async () => {
+  it('CF-12 el botón de cambio de estatus solo aparece para el Asesor; el historial lo ven todos', async () => {
     for (const [rol, puede] of [['asesor', true], ['auxiliar', false], ['supervisor', false]] as const) {
       const { wrapper } = await abrir(rol)
       expect(wrapper.findAll('[data-etapa-card] button[data-accion="cambiar-estatus"]'), rol).toHaveLength(puede ? 3 : 0)

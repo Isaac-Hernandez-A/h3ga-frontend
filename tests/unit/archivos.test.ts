@@ -121,7 +121,7 @@ describe('Archivos del cliente (ver archivos)', () => {
     expect(wrapper.text()).toMatch(/no hay documentos que coincidan/i)
   })
 
-  it('descargar pide el archivo con el token y lo guarda con el nombre de Content-Disposition (CF-13)', async () => {
+  it('CF-13 descargar pide el archivo con el token y lo guarda con el nombre de Content-Disposition', async () => {
     const { wrapper, fetchMock } = await abrir()
     const guardados: string[] = []
     URL.createObjectURL = vi.fn(() => 'blob:prueba')

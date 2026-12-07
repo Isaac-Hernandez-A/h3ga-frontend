@@ -314,7 +314,7 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
         </div>
 
         <!-- Finalizadas y vencimientos -->
-        <div class="grid gap-5 xl:grid-cols-2">
+        <div class="grid gap-5 2xl:grid-cols-2">
           <article
             data-seccion="finalizados"
             :class="claseSeccion"
@@ -437,7 +437,7 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
         </div>
 
         <!-- Rechazo y clientes nuevos -->
-        <div class="grid gap-5 xl:grid-cols-2">
+        <div class="grid gap-5 2xl:grid-cols-2">
           <article
             data-seccion="rechazo"
             :class="claseSeccion"
