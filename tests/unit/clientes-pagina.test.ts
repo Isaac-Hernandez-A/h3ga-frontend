@@ -22,7 +22,7 @@ function api(rol: Rol, clientes = CLIENTES) {
     const { method, body } = opciones as Llamada[1]
     if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (ruta === '/ruta/clientes' && method === 'GET') return Promise.resolve(lista)
-    if (ruta === '/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
+    if (ruta === '/ruta/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
     if (ruta === '/avisos') return Promise.resolve([])
     if (ruta === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
     if (ruta === '/catalogos/leyes-probables') return Promise.resolve(LEYES)
@@ -173,14 +173,14 @@ describe('Pantalla de clientes', () => {
   it('solo el Supervisor pide los usuarios y ve el nombre del asesor de cada cliente', async () => {
     const supervisor = await abrir('supervisor')
     await vi.waitFor(() => expect(supervisor.wrapper.text()).toContain('Carlos Montes'))
-    expect(llamadas(supervisor.fetchMock)).toContain('GET /usuarios')
+    expect(llamadas(supervisor.fetchMock)).toContain('GET /ruta/usuarios')
     const maria = tarjetas(supervisor.wrapper).find(t => t.text().includes('María Elena'))!
     expect(maria.text()).toContain('Ana Pérez')
     supervisor.wrapper.unmount()
 
     for (const rol of ['asesor', 'auxiliar'] as const) {
       const otro = await abrir(rol)
-      expect(llamadas(otro.fetchMock), rol).not.toContain('GET /usuarios')
+      expect(llamadas(otro.fetchMock), rol).not.toContain('GET /ruta/usuarios')
       expect(otro.wrapper.find('[data-asesor]').exists(), rol).toBe(false)
       otro.wrapper.unmount()
     }
@@ -191,7 +191,7 @@ describe('Pantalla de clientes', () => {
     stubFetch((ruta) => {
       if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
       if (ruta === '/ruta/clientes') return Promise.resolve(CLIENTES)
-      if (ruta === '/usuarios') return Promise.reject(errorHttp(500, { message: 'Error interno del servidor' }))
+      if (ruta === '/ruta/usuarios') return Promise.reject(errorHttp(500, { message: 'Error interno del servidor' }))
       return Promise.resolve([])
     })
     await useSessionStore().iniciarSesion('sara@h3ga.mx', 'secreta123')

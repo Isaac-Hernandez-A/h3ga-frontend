@@ -46,7 +46,7 @@ function api(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS) {
     if (r === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
     if (r === '/catalogos/leyes-probables') return Promise.resolve(LEYES)
     if (r === '/catalogos/afores') return Promise.resolve(AFORES)
-    if (r === '/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
+    if (r === '/ruta/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
     if (r === '/agenda' || r === '/avisos') return Promise.resolve([])
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
   })

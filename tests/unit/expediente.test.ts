@@ -40,7 +40,7 @@ function api({ rol = 'asesor', cliente = CLIENTE, fallaCliente, eventos = [event
     if (r === '/catalogos/afores') return Promise.resolve(AFORES)
     if (r === '/agenda') return Promise.resolve(eventos)
     if (r === '/avisos') return Promise.resolve(avisos)
-    if (r === '/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
+    if (r === '/ruta/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
     return Promise.reject(errorHttp(404, { message: `sin simular: ${r}` }))
   })
 }
@@ -116,13 +116,13 @@ describe('Expediente del cliente (ver detalles)', () => {
 
   it('el Asesor ve su propio nombre como asesor del cliente y no pide los usuarios; el Supervisor sí los pide y ve el nombre', async () => {
     const asesor = await abrir()
-    expect(rutas(asesor.fetchMock)).not.toContain('/usuarios')
+    expect(rutas(asesor.fetchMock)).not.toContain('/ruta/usuarios')
     expect(asesor.wrapper.find('[data-asesor]').text()).toContain('Ana')
     asesor.wrapper.unmount()
 
     const supervisor = await abrir({ rol: 'supervisor' })
     await vi.waitFor(() => expect(supervisor.wrapper.find('[data-asesor]').exists()).toBe(true))
-    expect(rutas(supervisor.fetchMock)).toContain('/usuarios')
+    expect(rutas(supervisor.fetchMock)).toContain('/ruta/usuarios')
     expect(supervisor.wrapper.find('[data-asesor]').text()).toContain('Ana Pérez')
     supervisor.wrapper.unmount()
 
@@ -133,7 +133,7 @@ describe('Expediente del cliente (ver detalles)', () => {
   it('el Auxiliar no ve asesor ni pide los usuarios', async () => {
     const { wrapper, fetchMock } = await abrir({ rol: 'auxiliar' })
 
-    expect(rutas(fetchMock)).not.toContain('/usuarios')
+    expect(rutas(fetchMock)).not.toContain('/ruta/usuarios')
     expect(wrapper.find('[data-asesor]').exists()).toBe(false)
   })
 

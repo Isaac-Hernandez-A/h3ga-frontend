@@ -74,7 +74,7 @@ function api(opciones: Opciones = {}) {
     if (r === `${base}/etapas`) return ok(RESPUESTA_ETAPAS)
     if (r === `${base}/documentos`) return ok([])
     if (r === `${base}/historial-laboral`) return ok({ id: 'h1', cliente_id: CLIENTE.id, semanas_issste: 0, salario_promedio: 1562.2, ultimo_patron: 'Cementos del Golfo S.A.B.', vigencia_derechos: 'si', activo: true })
-    if (r === '/usuarios' || r === '/agenda' || r === '/avisos') return ok(r === '/usuarios' ? USUARIOS_SUPERVISOR : [])
+    if (r === '/ruta/usuarios' || r === '/agenda' || r === '/avisos') return ok(r === '/ruta/usuarios' ? USUARIOS_SUPERVISOR : [])
     const cat = r.match(/^\/catalogos\/(.+)$/)
     if (cat) return CATALOGOS[cat[1]!] ? ok(CATALOGOS[cat[1]!]) : Promise.reject(errorHttp(404, { message: `catálogo sin simular: ${r}` }))
     if (!r.startsWith(base)) return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))

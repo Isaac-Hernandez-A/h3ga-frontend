@@ -39,7 +39,7 @@ function api({ rol = 'asesor', asignadas = ASIGNADAS, candidatos = 'ok', falloPo
     }
     const una = r.match(new RegExp(`^/clientes/${CLIENTE.id}/auxiliares/([^/]+)$`))
     if (una && method === 'PATCH') return Promise.resolve(Object.assign(lista.find(a => a.id === una[1])!, body))
-    if (r === '/auxiliares') return candidatos === 'ok' ? Promise.resolve(AUXILIARES) : Promise.reject(errorHttp(404, { message: 'Cannot GET /api/auxiliares' }))
+    if (r === '/ruta/auxiliares') return candidatos === 'ok' ? Promise.resolve(AUXILIARES) : Promise.reject(errorHttp(404, { message: 'Cannot GET /api/auxiliares' }))
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
   })
 }
@@ -74,7 +74,7 @@ describe('useAuxiliares', () => {
       `GET /clientes/${CLIENTE.id}/auxiliares null`,
       `POST /clientes/${CLIENTE.id}/auxiliares {"auxiliar_id":"a1"}`,
       `PATCH /clientes/${CLIENTE.id}/auxiliares/x1 {"activo":false}`,
-      'GET /auxiliares null',
+      'GET /ruta/auxiliares null',
     ])
   })
 })
