@@ -29,8 +29,8 @@ function api(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS) {
   const mock = stubFetch((ruta, opciones) => {
     const r = ruta as string
     const { method } = opciones as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === `/clientes/${CLIENTE.id}`) return Promise.resolve(CLIENTE)
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === `/ruta/clientes/${CLIENTE.id}`) return Promise.resolve(CLIENTE)
     if (r === `/clientes/${CLIENTE.id}/etapas`) return Promise.resolve(RESPUESTA_ETAPAS)
     // Cada respuesta es una copia, como la de una API real.
     if (r === `/clientes/${CLIENTE.id}/documentos` && method === 'GET') return Promise.resolve(lista.map(d => ({ ...d })))
@@ -46,7 +46,7 @@ function api(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS) {
     if (r === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
     if (r === '/catalogos/leyes-probables') return Promise.resolve(LEYES)
     if (r === '/catalogos/afores') return Promise.resolve(AFORES)
-    if (r === '/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
+    if (r === '/ruta/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
     if (r === '/agenda' || r === '/avisos') return Promise.resolve([])
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
   })

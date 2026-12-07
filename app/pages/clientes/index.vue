@@ -11,7 +11,6 @@ definePageMeta({ titulo: 'Clientes' })
 const sesion = useSessionStore()
 const api = useClientes()
 const apiUsuarios = useUsuarios()
-const toast = useToast()
 
 const clientes = ref<Cliente[]>([])
 const usuarios = ref<Usuario[]>([])
@@ -23,7 +22,8 @@ const filtroAsesor = ref('')
 const ingresoDesde = ref('')
 
 const puedeCrear = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'clientes.crear') : false))
-const puedeReasignar = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'clientes.reasignar') : false))
+// Solo el Supervisor puede leer los usuarios (de ahí salen los nombres de los asesores).
+const veAsesores = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'usuarios.administrar') : false))
 
 async function cargar() {
   cargando.value = true
@@ -38,9 +38,8 @@ async function cargar() {
     return
   }
   cargando.value = false
-  // Solo el Supervisor puede leer los usuarios: de ahí salen los nombres de los asesores. Si falla,
-  // el listado sigue funcionando sin ellos.
-  if (puedeReasignar.value) {
+  // Si falla, el listado sigue funcionando sin los nombres de los asesores.
+  if (veAsesores.value) {
     try {
       usuarios.value = await apiUsuarios.listar()
     }
@@ -75,40 +74,6 @@ function limpiarFiltros() {
   busqueda.value = ''
   filtroAsesor.value = ''
   ingresoDesde.value = ''
-}
-
-// Reasignar el expediente a otro asesor (solo Supervisor).
-const reasignarAbierto = ref(false)
-const clienteAReasignar = ref<Cliente | null>(null)
-const nuevoAsesor = ref('')
-const reasignando = ref(false)
-const asesoresDisponibles = computed(() =>
-  usuarios.value.filter(u => u.rol_id === ROL_ID.asesor && u.activo && u.id !== clienteAReasignar.value?.asesor_id),
-)
-
-function pedirReasignar(cliente: Cliente) {
-  clienteAReasignar.value = cliente
-  nuevoAsesor.value = ''
-  reasignarAbierto.value = true
-}
-
-async function confirmarReasignar() {
-  if (!clienteAReasignar.value || !nuevoAsesor.value) return
-  reasignando.value = true
-  try {
-    const actualizado = await api.reasignar(clienteAReasignar.value.id, nuevoAsesor.value)
-    const i = clientes.value.findIndex(c => c.id === actualizado.id)
-    if (i >= 0) clientes.value[i] = actualizado
-    toast.add({ title: 'Cliente reasignado', description: `${nombreCompleto(actualizado)} → ${nombreAsesor(actualizado.asesor_id) ?? 'nuevo asesor'}`, color: 'success' })
-    reasignarAbierto.value = false
-  }
-  catch {
-    // useApi ya avisó los 403 y los errores de red; los demás se muestran aquí.
-    toast.add({ title: 'No se pudo reasignar', description: 'Inténtalo de nuevo.', color: 'error' })
-  }
-  finally {
-    reasignando.value = false
-  }
 }
 </script>
 
@@ -155,7 +120,7 @@ async function confirmarReasignar() {
         class="min-w-64 flex-1"
       />
       <select
-        v-if="puedeReasignar && asesoresDelFiltro.length"
+        v-if="veAsesores && asesoresDelFiltro.length"
         v-model="filtroAsesor"
         name="filtro-asesor"
         aria-label="Filtrar por asesor"
@@ -252,7 +217,7 @@ async function confirmarReasignar() {
                 {{ nombreCompleto(cliente) }}
               </h3>
               <span
-                v-if="puedeReasignar && nombreAsesor(cliente.asesor_id)"
+                v-if="veAsesores && nombreAsesor(cliente.asesor_id)"
                 data-asesor
                 class="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded border border-neutral-400 bg-white px-2 py-0.5 text-xs text-neutral-800"
               >
@@ -300,75 +265,8 @@ async function confirmarReasignar() {
               Ver archivos
             </UButton>
           </div>
-          <UButton
-            v-if="puedeReasignar"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            icon="i-lucide-user-round-cog"
-            class="mt-2 self-start"
-            data-accion="reasignar"
-            @click="pedirReasignar(cliente)"
-          >
-            Reasignar asesor
-          </UButton>
         </article>
       </div>
     </template>
-
-    <UModal
-      v-model:open="reasignarAbierto"
-      title="Reasignar cliente"
-      description="Elige al asesor que llevará el expediente."
-    >
-      <template #body>
-        <p
-          v-if="clienteAReasignar"
-          class="mb-4"
-        >
-          <strong>{{ nombreCompleto(clienteAReasignar) }}</strong>
-        </p>
-        <label class="block text-sm font-medium text-neutral-800">
-          Nuevo asesor
-          <select
-            v-model="nuevoAsesor"
-            name="nuevo-asesor"
-            class="mt-1 w-full rounded-lg border border-marca-200 bg-white px-3 py-2.5 text-base text-neutral-900"
-          >
-            <option value="">
-              Selecciona un asesor
-            </option>
-            <option
-              v-for="asesor in asesoresDisponibles"
-              :key="asesor.id"
-              :value="asesor.id"
-            >
-              {{ nombreUsuario(asesor) }}
-            </option>
-          </select>
-        </label>
-      </template>
-      <template #footer>
-        <div class="flex w-full justify-end gap-3">
-          <UButton
-            color="neutral"
-            variant="outline"
-            data-accion="cancelar-reasignar"
-            @click="reasignarAbierto = false"
-          >
-            Cancelar
-          </UButton>
-          <UButton
-            data-accion="confirmar-reasignar"
-            :disabled="!nuevoAsesor"
-            :loading="reasignando"
-            class="bg-acento-500 font-semibold text-profundo-900 hover:bg-acento-400"
-            @click="confirmarReasignar"
-          >
-            Reasignar
-          </UButton>
-        </div>
-      </template>
-    </UModal>
   </section>
 </template>

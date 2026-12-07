@@ -91,7 +91,7 @@ describe('ClienteFormulario', () => {
     expect(campo('afore_id').text()).toContain('Profuturo')
   })
 
-  it('crear envía POST /clientes con los campos del contrato: CURP en mayúsculas, opcionales vacíos omitidos, sin asesor_id', async () => {
+  it('crear envía POST /ruta/clientes con los campos del contrato: CURP en mayúsculas, opcionales vacíos omitidos, sin asesor_id', async () => {
     const creado = { ...CLIENTES[0]!, id: 'c9999999-9999-4999-8999-999999999999' }
     const fetchMock = stubFetch(() => Promise.resolve(creado))
     const { wrapper, campo, llenarValido, enviar } = await abrir()
@@ -103,7 +103,7 @@ describe('ClienteFormulario', () => {
     await enviar()
 
     const [ruta, opciones] = fetchMock.mock.calls[0] as [string, { method: string, body: Record<string, unknown> }]
-    expect(ruta).toBe('/clientes')
+    expect(ruta).toBe('/ruta/clientes')
     expect(opciones.method).toBe('POST')
     expect(opciones.body).toMatchObject({
       nombre: 'Ana María',
@@ -173,7 +173,7 @@ describe('ClienteFormulario', () => {
     expect(wrapper.find('[role="alert"]').text()).toMatch(/no se pudo guardar/i)
   })
 
-  it('editar precarga los datos del cliente y envía PATCH /clientes/{id}', async () => {
+  it('editar precarga los datos del cliente y envía PATCH /ruta/clientes/{id}', async () => {
     const cliente = CLIENTES[1]!
     const fetchMock = stubFetch(() => Promise.resolve({ ...cliente, telefono: '9990000000' }))
     const { wrapper, campo, enviar } = await abrir(cliente)
@@ -187,7 +187,7 @@ describe('ClienteFormulario', () => {
     await enviar()
 
     const [ruta, opciones] = fetchMock.mock.calls[0] as [string, { method: string, body: Record<string, unknown> }]
-    expect(ruta).toBe(`/clientes/${cliente.id}`)
+    expect(ruta).toBe(`/ruta/clientes/${cliente.id}`)
     expect(opciones.method).toBe('PATCH')
     expect(opciones.body).toMatchObject({ telefono: '9990000000', nombre: 'Iván' })
     expect(wrapper.emitted('guardado')).toHaveLength(1)
@@ -214,11 +214,11 @@ describe('Pantalla de alta de cliente', () => {
   function api(rol: 'asesor' | 'supervisor' | 'auxiliar', creado = CLIENTES[0]!) {
     return stubFetch((ruta, opciones) => {
       const { method } = opciones as { method: string }
-      if (ruta === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+      if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
       if (ruta === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
       if (ruta === '/catalogos/leyes-probables') return Promise.resolve(LEYES)
       if (ruta === '/catalogos/afores') return Promise.resolve(AFORES)
-      if (ruta === '/clientes' && method === 'POST') return Promise.resolve(creado)
+      if (ruta === '/ruta/clientes' && method === 'POST') return Promise.resolve(creado)
       return Promise.resolve([])
     })
   }

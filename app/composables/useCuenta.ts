@@ -5,6 +5,6 @@ export function useCuenta() {
   return {
     // 204 sin cuerpo. Con la contraseña actual incorrecta el backend responde 400 (no 401, para no cerrar la sesión).
     cambiarContrasena: (contrasenaActual: string, contrasenaNueva: string) =>
-      api.patch<undefined>('/auth/contrasena', { contrasena_actual: contrasenaActual, contrasena_nueva: contrasenaNueva }),
+      api.patch<undefined>('/ruta/auth/contrasena', { contrasena_actual: contrasenaActual, contrasena_nueva: contrasenaNueva }),
   }
 }

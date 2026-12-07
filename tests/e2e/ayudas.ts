@@ -7,9 +7,9 @@ import { join } from 'node:path'
 //
 // Las credenciales del Supervisor NO están en el repositorio: se pasan por entorno al correr las pruebas
 //   E2E_SUPERVISOR_CORREO y E2E_SUPERVISOR_CONTRASENA
-// (la API se toma de NUXT_PUBLIC_API_BASE, por omisión http://localhost:3001/api/v1).
+// (la API se toma de NUXT_PUBLIC_API_BASE, por omisión http://localhost:3001/api).
 
-export const API = process.env.NUXT_PUBLIC_API_BASE ?? 'http://localhost:3001/api/v1'
+export const API = process.env.NUXT_PUBLIC_API_BASE ?? 'http://localhost:3001/api'
 export const CARPETA_CAPTURAS = join(process.cwd(), 'docs', 'capturas')
 export const ROL_ID = { asesor: 1, auxiliar: 2, supervisor: 3 } as const
 // Contraseña ficticia de los usuarios de prueba E2E, que solo existen en la base local de pruebas; no usar fuera de ese entorno.
@@ -42,7 +42,7 @@ async function llamar<T>(metodo: string, ruta: string, token?: string, cuerpo?: 
 
 export interface Sesion { token: string, usuario: { id: string, nombre: string, rol: string } }
 export async function iniciarSesionApi(correo: string, contrasena: string): Promise<Sesion> {
-  const r = await llamar<{ access_token: string, usuario: Sesion['usuario'] }>('POST', '/auth/login', undefined, { correo_electronico: correo, contrasena })
+  const r = await llamar<{ access_token: string, usuario: Sesion['usuario'] }>('POST', '/ruta/auth/login', undefined, { correo_electronico: correo, contrasena })
   return { token: r.access_token, usuario: r.usuario }
 }
 
@@ -73,7 +73,7 @@ export async function crearCliente(tokenAsesor: string, nombre: string, paterno:
     llamar<{ id: number }[]>('GET', '/catalogos/afores', tokenAsesor),
   ])
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date())
-  const c = await llamar<{ id: string }>('POST', '/clientes', tokenAsesor, {
+  const c = await llamar<{ id: string }>('POST', '/ruta/clientes', tokenAsesor, {
     nombre, apellido_paterno: paterno, apellido_materno: materno, telefono: '9981234567', correo_electronico: `${nombre}.${paterno}@ejemplo.test`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ''),
     fecha_ingreso: hoy, fecha_nacimiento: '1965-02-21', sexo: 'mujer', estado_civil: 'casado', dependientes_economicos: 0, curp: curpFicticia(),
     regimen_id: regimenes[0]!.id, ley_probable_id: leyes[0]!.id, afore_id: afores[0]!.id, semanas_imss_reconocidas: 500,

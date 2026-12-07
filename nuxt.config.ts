@@ -9,7 +9,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       // Se sobrescribe con NUXT_PUBLIC_API_BASE. Solo la dirección de la API; sin secretos.
-      apiBase: 'http://localhost:3001/api/v1',
+      apiBase: 'http://localhost:3001/api',
     },
   },
   app: {

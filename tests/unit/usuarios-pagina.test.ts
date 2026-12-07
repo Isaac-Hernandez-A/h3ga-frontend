@@ -19,14 +19,14 @@ function api(usuarios = USUARIOS) {
   const lista = usuarios.map(u => ({ ...u }))
   return stubFetch((ruta, opciones) => {
     const { method, body } = opciones as Llamada[1]
-    if (ruta === '/auth/login') {
+    if (ruta === '/ruta/auth/login') {
       return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
     }
-    if (ruta === '/usuarios' && method === 'GET') return Promise.resolve(lista)
-    if (ruta === '/catalogos/roles') return Promise.resolve(ROLES)
-    if (ruta === '/catalogos/tipos-asesor') return Promise.resolve([])
-    if ((ruta as string).startsWith('/usuarios/') && method === 'PATCH') {
-      const actual = lista.find(u => ruta === `/usuarios/${u.id}`)!
+    if (ruta === '/ruta/usuarios' && method === 'GET') return Promise.resolve(lista)
+    if (ruta === '/ruta/catalogos/roles') return Promise.resolve(ROLES)
+    if (ruta === '/ruta/catalogos/tipos-asesor') return Promise.resolve([])
+    if ((ruta as string).startsWith('/ruta/usuarios/') && method === 'PATCH') {
+      const actual = lista.find(u => ruta === `/ruta/usuarios/${u.id}`)!
       return Promise.resolve(Object.assign(actual, body))
     }
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${ruta}` }))
@@ -67,14 +67,14 @@ describe('useUsuarios', () => {
 
     const llamadas = (fetchMock.mock.calls as Llamada[]).map(([ruta, o]) => `${o.method} ${ruta} ${JSON.stringify(o.body ?? null)}`)
     expect(llamadas).toEqual([
-      'GET /usuarios null',
-      'POST /usuarios {"rol_id":1,"nombre":"A","apellido_paterno":"B","apellido_materno":"","correo_electronico":"a@b.mx","contrasena":"12345678"}',
-      'PATCH /usuarios/abc {"nombre":"Z"}',
-      'PATCH /usuarios/abc {"activo":false}',
-      'PATCH /usuarios/abc {"activo":true}',
-      'PATCH /usuarios/abc/contrasena {"contrasena":"nueva-clave-1"}',
-      'GET /catalogos/roles null',
-      'GET /catalogos/tipos-asesor null',
+      'GET /ruta/usuarios null',
+      'POST /ruta/usuarios {"rol_id":1,"nombre":"A","apellido_paterno":"B","apellido_materno":"","correo_electronico":"a@b.mx","contrasena":"12345678"}',
+      'PATCH /ruta/usuarios/abc {"nombre":"Z"}',
+      'PATCH /ruta/usuarios/abc {"activo":false}',
+      'PATCH /ruta/usuarios/abc {"activo":true}',
+      'PATCH /ruta/usuarios/abc/contrasena {"contrasena":"nueva-clave-1"}',
+      'GET /ruta/catalogos/roles null',
+      'GET /ruta/catalogos/tipos-asesor null',
     ])
   })
 })
@@ -159,7 +159,7 @@ describe('Pantalla de usuarios y roles', () => {
     enDocumento('[data-accion="confirmar-revocar"]')!.click()
     await flushPromises()
 
-    const patch = (fetchMock.mock.calls as Llamada[]).find(([ruta, o]) => ruta === `/usuarios/${carlos.id}` && o.method === 'PATCH')!
+    const patch = (fetchMock.mock.calls as Llamada[]).find(([ruta, o]) => ruta === `/ruta/usuarios/${carlos.id}` && o.method === 'PATCH')!
     expect(patch[1].body).toEqual({ activo: false })
     const fila = filaDe(wrapper, 'Carlos Montes Quiroz')
     expect(fila.text()).toContain('Revocado')
@@ -186,7 +186,7 @@ describe('Pantalla de usuarios y roles', () => {
     await filaDe(wrapper, 'Fernanda Olvera Núñez').find('button[data-accion="restablecer"]').trigger('click')
     await flushPromises()
 
-    const patch = (fetchMock.mock.calls as Llamada[]).find(([ruta, o]) => ruta === `/usuarios/${fernanda.id}` && o.method === 'PATCH')!
+    const patch = (fetchMock.mock.calls as Llamada[]).find(([ruta, o]) => ruta === `/ruta/usuarios/${fernanda.id}` && o.method === 'PATCH')!
     expect(patch[1].body).toEqual({ activo: true })
     expect(filaDe(wrapper, 'Fernanda Olvera Núñez').text()).toContain('Activo')
   })
@@ -231,7 +231,7 @@ describe('Pantalla de usuarios y roles', () => {
   it('si la API falla muestra un mensaje de error con opción de reintentar, en vez de quedarse cargando', async () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
     stubFetch((ruta) => {
-      if (ruta === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
+      if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'supervisor' } })
       return Promise.reject(errorHttp(500, { message: 'Error interno del servidor' }))
     })
     await useSessionStore().iniciarSesion('laura.hernandez@h3ga.mx', 'secreta123')

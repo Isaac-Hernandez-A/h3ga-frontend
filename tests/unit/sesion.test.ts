@@ -28,7 +28,7 @@ describe('Sesión (almacén Pinia)', () => {
     await sesion.iniciarSesion('ana@ejemplo.com', 'secreta123')
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock.mock.calls[0]![0]).toBe('/auth/login')
+    expect(fetchMock.mock.calls[0]![0]).toBe('/ruta/auth/login')
     expect(sesion.token).toBe(SESION_API.access_token)
     expect(sesion.usuario).toEqual(SESION_API.usuario)
     expect(sesion.estaVigente).toBe(true)

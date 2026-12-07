@@ -34,8 +34,8 @@ function api(rol: Rol, clientes: Cliente[] = CLIENTES) {
   return stubFetch((ruta, opciones) => {
     const r = ruta as string
     const { method } = opciones as { method: string }
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === '/clientes' && method === 'GET') return Promise.resolve(clientes.map(c => ({ ...c })))
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === '/ruta/clientes' && method === 'GET') return Promise.resolve(clientes.map(c => ({ ...c })))
     if (r === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
     if (r === '/avisos') return Promise.resolve([])
     const etapas = r.match(/^\/clientes\/([^/]+)\/etapas$/)
@@ -167,8 +167,8 @@ describe('pantalla Diagnósticos y expedientes', () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
     stubFetch((ruta) => {
       const r = ruta as string
-      if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'asesor' } })
-      if (r === '/clientes') return Promise.resolve([CLIENTES[0]])
+      if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol: 'asesor' } })
+      if (r === '/ruta/clientes') return Promise.resolve([CLIENTES[0]])
       if (r === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
       if (r === '/avisos') return Promise.resolve([])
       return Promise.reject(errorHttp(500, { message: 'falló' }))

@@ -11,22 +11,18 @@ test.describe.configure({ mode: 'serial' })
 const sufijo = Date.now().toString(36)
 let supervisor: { correo: string, contrasena: string, token: string }
 let asesorA: UsuarioPrueba
-let asesorB: UsuarioPrueba
 let auxiliar: UsuarioPrueba
 let clienteAutorizado: ClientePrueba
 let clienteAjeno: ClientePrueba
-let clienteReasignar: ClientePrueba
 
 test.beforeAll(async () => {
   test.setTimeout(180_000)
   const { correo, contrasena } = credencialesSupervisor()
   supervisor = { correo, contrasena, token: (await iniciarSesionApi(correo, contrasena)).token }
   asesorA = await crearUsuario(supervisor.token, 'asesor', 'Laura', 'Hernández', 'Soto', sufijo)
-  asesorB = await crearUsuario(supervisor.token, 'asesor', 'Carlos', 'Montes', 'Rivas', sufijo)
   auxiliar = await crearUsuario(supervisor.token, 'auxiliar', 'Marta', 'Quintal', 'Pech', sufijo)
   clienteAutorizado = await crearCliente(asesorA.token, 'José Ángel', 'Núñez', 'Pérez')
   clienteAjeno = await crearCliente(asesorA.token, 'Roberto', 'Mendoza', 'Villarreal')
-  clienteReasignar = await crearCliente(asesorA.token, 'Elena', 'Castillo', 'Vega')
   await autorizarAuxiliar(asesorA.token, clienteAutorizado.id, auxiliar.id)
   // Un compromiso a 2 días en el cliente autorizado: el backend le genera su aviso (CF-21).
   await fijarCompromiso(asesorA.token, clienteAutorizado.id, 3, fechaEnDias(2), 'Entregar la constancia de semanas')
@@ -154,7 +150,7 @@ test('CF-18 Auxiliar: ve solo clientes autorizados, sube un documento, ve las et
   await expect(page.locator('nav a[href="/usuarios"]')).toHaveCount(0)
 })
 
-test('CF-19 Supervisor: crea y desactiva un usuario y reasigna un cliente', async ({ page }) => {
+test('CF-19 Supervisor: crea y desactiva un usuario', async ({ page }) => {
   const correo = `sofia.canul.${sufijo}@ejemplo.test`
   await entrar(page, supervisor.correo, supervisor.contrasena)
 
@@ -180,18 +176,6 @@ test('CF-19 Supervisor: crea y desactiva un usuario y reasigna un cliente', asyn
   await fila.locator('button[data-accion="revocar"]').click()
   await page.getByRole('dialog').locator('[data-accion="confirmar-revocar"]').click()
   await expect(fila.locator('button[data-accion="restablecer"]')).toBeVisible()
-
-  // Reasigna un cliente al otro asesor.
-  await page.goto('/clientes')
-  await page.locator('input[type="search"]').fill(clienteReasignar.nombre)
-  const tarjeta = page.locator('[data-cliente]', { hasText: clienteReasignar.nombreCompleto }).first()
-  await expect(tarjeta).toBeVisible()
-  await tarjeta.locator('button[data-accion="reasignar"]').click()
-  const reasignar = page.getByRole('dialog')
-  const nuevoAsesor = await reasignar.locator('select[name="nuevo-asesor"] option', { hasText: asesorB.nombre }).first().getAttribute('value')
-  await reasignar.locator('select[name="nuevo-asesor"]').selectOption(nuevoAsesor!)
-  await reasignar.locator('button[data-accion="confirmar-reasignar"]').click()
-  await expect(tarjeta.locator('[data-asesor]')).toContainText(asesorB.nombre)
 })
 
 test('CF-20 Supervisor: genera el reporte semanal y descarga su PDF', async ({ page }) => {

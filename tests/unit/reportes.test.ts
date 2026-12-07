@@ -69,7 +69,7 @@ function api(rol: Rol, reporte: unknown = REPORTE, falla = false) {
   const mock = stubFetch((ruta, o) => {
     const r = ruta as string
     const { query } = (o ?? {}) as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (r === '/reportes') {
       if (falla) return Promise.reject(errorHttp(500, { message: 'Error' }))
       const copia = JSON.parse(JSON.stringify(reporte)) as Record<string, unknown>
