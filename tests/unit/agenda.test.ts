@@ -70,7 +70,7 @@ function api(rol: Rol = 'asesor', eventos: unknown[] = EVENTOS, clientes: unknow
   return stubFetch((ruta, o) => {
     const r = ruta as string
     const { method, body } = o as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (r === '/agenda' && method === 'GET') return Promise.resolve(lista.map(e => ({ ...e })))
     if (r === '/agenda' && method === 'POST') {
       const nuevo = { id: `n${lista.length}000000-0000-4000-8000-000000000000`, asesor_id: SESION_API.usuario.id, ...body }
@@ -79,7 +79,7 @@ function api(rol: Rol = 'asesor', eventos: unknown[] = EVENTOS, clientes: unknow
     }
     const uno = r.match(/^\/agenda\/([^/]+)$/)
     if (uno && method === 'PATCH') return Promise.resolve({ ...Object.assign(lista.find(e => e.id === uno[1])!, body) })
-    if (r === '/clientes') return Promise.resolve(clientes)
+    if (r === '/ruta/clientes') return Promise.resolve(clientes)
     if (r === '/avisos') return Promise.resolve([])
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
   })
@@ -212,7 +212,7 @@ describe('Agenda de citas', () => {
 
   it('si falla la carga muestra un error con reintentar', async () => {
     setActivePinia(useNuxtApp().$pinia as Pinia)
-    stubFetch((ruta) => ruta === '/auth/login' ? Promise.resolve({ ...SESION_API }) : Promise.reject(errorHttp(500, { message: 'Error' })))
+    stubFetch((ruta) => ruta === '/ruta/auth/login' ? Promise.resolve({ ...SESION_API }) : Promise.reject(errorHttp(500, { message: 'Error' })))
     await useSessionStore().iniciarSesion('ana@ejemplo.com', 'secreta123')
     const wrapper = await mountSuspended(AgendaPage)
     await vi.waitFor(() => expect(wrapper.find('[role="alert"]').text()).toMatch(/no se pudo cargar la agenda/i))

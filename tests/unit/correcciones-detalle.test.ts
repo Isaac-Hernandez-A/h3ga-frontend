@@ -48,8 +48,8 @@ function api(opciones: Opciones = {}) {
   return stubFetch((ruta, o) => {
     const r = ruta as string
     const { method, body } = (o ?? {}) as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API })
-    if (r === `/clientes/${CLIENTE.id}`) return fallaCliente ? Promise.reject(errorHttp(fallaCliente, { message: 'Cliente no encontrado.' })) : Promise.resolve(CLIENTE)
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API })
+    if (r === `/ruta/clientes/${CLIENTE.id}`) return fallaCliente ? Promise.reject(errorHttp(fallaCliente, { message: 'Cliente no encontrado.' })) : Promise.resolve(CLIENTE)
     if (r === `/clientes/${CLIENTE.id}/etapas`) return Promise.resolve(JSON.parse(JSON.stringify({ avance_global: 40, etapas: ETAPAS.map(e => (e.numero_paso === 2 ? { ...e, estatus_id: 4 } : e.numero_paso === 3 ? { ...e, estatus_id: 6 } : e)) })))
     if (r === `/clientes/${CLIENTE.id}/documentos` && method === 'GET') return Promise.resolve(docs.map(d => ({ ...d })))
     if (r === `/clientes/${CLIENTE.id}/documentos` && method === 'POST') return Promise.resolve({ ...DOC_CERTIFICACION, id: 'd9999999-0000-4000-8000-000000000009', nombre_archivo_original: 'nuevo.pdf' })

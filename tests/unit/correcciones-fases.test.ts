@@ -31,7 +31,7 @@ describe('F3: Unificación de NSS', () => {
     return stubFetch((ruta, o) => {
       const r = ruta as string
       const { method, body } = o as Llamada[1]
-      if (r === '/auth/login') return Promise.resolve({ ...SESION_API })
+      if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API })
       if (r === RUTA_NSS && method === 'GET') return actual ? Promise.resolve(actual) : Promise.reject(errorHttp(404, { message: 'La corrección no tiene detalle de unificación de NSS.' }))
       if (r === RUTA_NSS && method === 'PUT') { actual = { ...DETALLE, ...body }; return Promise.resolve(actual) }
       if (r === `${RUTA_NSS}/secundarios` && method === 'GET') return Promise.resolve(lista.map(s => ({ ...(s as object) })))
@@ -137,7 +137,7 @@ describe('F4: Recuperación de semanas (resumen del F1)', () => {
   function api({ analisis = { id: 'a1', diagnostico_id: 'd1', aplica: 'si', observaciones: 'Falta evidencia 2003' } as unknown, falla = false } = {}) {
     return stubFetch((ruta) => {
       const r = ruta as string
-      if (r === '/auth/login') return Promise.resolve({ ...SESION_API })
+      if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API })
       if (falla && r.startsWith(D)) return Promise.reject(errorHttp(500, { message: 'Error' }))
       if (r === `${D}/recuperacion-semanas`) return Promise.resolve(analisis)
       if (r === `${D}/recuperacion-gestiones`) return Promise.resolve([{ analisis_id: 'a1', tipo_gestion_id: 1, detalle_otro: null }, { analisis_id: 'a1', tipo_gestion_id: 8, detalle_otro: 'Carta al patrón' }])

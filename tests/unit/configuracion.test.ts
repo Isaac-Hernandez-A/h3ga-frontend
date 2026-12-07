@@ -19,8 +19,8 @@ function api(respuesta: 'ok' | { status: number, mensaje: string } = 'ok', rol: 
   return stubFetch((ruta, o) => {
     const r = ruta as string
     const { method } = (o ?? {}) as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === '/auth/contrasena' && method === 'PATCH') return respuesta === 'ok' ? Promise.resolve(undefined) : Promise.reject(errorHttp(respuesta.status, { message: respuesta.mensaje }))
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === '/ruta/auth/contrasena' && method === 'PATCH') return respuesta === 'ok' ? Promise.resolve(undefined) : Promise.reject(errorHttp(respuesta.status, { message: respuesta.mensaje }))
     if (r === '/avisos') return Promise.resolve([])
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
   })
@@ -42,7 +42,7 @@ async function llenar(w: Pagina, actual: string, nueva: string, confirmacion = n
   await campo(w, 'confirmacion').setValue(confirmacion)
 }
 const enviar = async (w: Pagina) => { await w.find('button[data-accion="cambiar-contrasena"]').trigger('click'); await flushPromises() }
-const llamadasPatch = (m: ReturnType<typeof api>) => (m.mock.calls as Llamada[]).filter(([r, o]) => r === '/auth/contrasena' && o.method === 'PATCH')
+const llamadasPatch = (m: ReturnType<typeof api>) => (m.mock.calls as Llamada[]).filter(([r, o]) => r === '/ruta/auth/contrasena' && o.method === 'PATCH')
 
 describe('Configuración del sistema', () => {
   beforeEach(() => {
@@ -71,7 +71,7 @@ describe('Configuración del sistema', () => {
   })
 
   describe('Cambiar contraseña', () => {
-    it('manda la contraseña actual y la nueva con PATCH /auth/contrasena, avisa y limpia el formulario', async () => {
+    it('manda la contraseña actual y la nueva con PATCH /ruta/auth/contrasena, avisa y limpia el formulario', async () => {
       const { wrapper, fetchMock } = await abrir()
       await llenar(wrapper, 'secreta123', 'NuevaClave456')
       await enviar(wrapper)
