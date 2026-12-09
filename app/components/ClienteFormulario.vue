@@ -2,6 +2,7 @@
 import type { FormError } from '@nuxt/ui'
 import type { ActualizarCliente, CatalogosCliente, Cliente, CrearCliente } from '~/types/cliente'
 import { ApiError } from '~/utils/api-error'
+import { CURP_FORMATO } from '~/utils/curp'
 import { mensajeDeCampo } from '~/utils/errores-api'
 import { edadDesde, hoyISO } from '~/utils/fechas'
 
@@ -23,7 +24,6 @@ const enviando = ref(false)
 const errorGeneral = ref<string | null>(null)
 const editando = computed(() => props.cliente !== null)
 
-const CURP = /^[A-Z]{4}\d{6}[HM][A-Z]{2}[A-Z]{3}[A-Z0-9]\d$/
 const ENTERO = /^\d+$/
 
 const SI_NO = [{ valor: 'si', etiqueta: 'Sí' }, { valor: 'no', etiqueta: 'No' }, { valor: 'por_confirmar', etiqueta: 'Por confirmar' }]
@@ -112,7 +112,7 @@ function validar(): FormError[] {
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) errores.push({ name: 'correo_electronico', message: 'Ingresa un correo válido' })
 
   const curp = texto('curp').toUpperCase()
-  if (curp && !CURP.test(curp)) errores.push({ name: 'curp', message: 'La CURP debe tener el formato oficial (18 caracteres)' })
+  if (curp && !CURP_FORMATO.test(curp)) errores.push({ name: 'curp', message: 'La CURP debe tener el formato oficial (18 caracteres)' })
   for (const [campo, maximo] of [['rfc', 13], ['nss', 11], ['ine', 18]] as const) {
     if (texto(campo).length > maximo) errores.push({ name: campo, message: `No debe pasar de ${maximo} caracteres` })
   }

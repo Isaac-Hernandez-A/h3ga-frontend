@@ -8,6 +8,7 @@ definePageMeta({ layout: 'auth' })
 const inputBase = 'rounded-none border-b-2 border-neutral-500 px-1 !text-black caret-black placeholder:text-neutral-500 focus:border-marca-600 focus:outline-none focus-visible:border-marca-600 focus-visible:outline-none focus-visible:ring-0'
 
 const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.'
+const MENSAJE_DEMASIADOS_INTENTOS = 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.'
 
 const sesion = useSessionStore()
 const estado = reactive({ correo: '', contrasena: '' })
@@ -34,6 +35,10 @@ async function entrar() {
   catch (error) {
     // 401 siempre muestra el mismo mensaje (correo inexistente, contraseña incorrecta o usuario inactivo).
     if (error instanceof ApiError && error.status === 401) errorGeneral.value = MENSAJE_CREDENCIALES
+    // Límite de intentos del backend.
+    else if (error instanceof ApiError && error.status === 429) errorGeneral.value = MENSAJE_DEMASIADOS_INTENTOS
+    // 403 (p. ej. un rol sin acceso a Ruta): se muestra el motivo que da el backend.
+    else if (error instanceof ApiError && error.status === 403 && error.mensaje && error.mensaje !== `Error ${error.status}`) errorGeneral.value = error.mensaje
     // Sin conexión: useApi ya mostró el aviso.
     else if (!(error instanceof ApiError && error.status === 0)) errorGeneral.value = 'No se pudo iniciar sesión. Inténtalo de nuevo.'
   }

@@ -70,6 +70,46 @@ describe('Pantalla de login', () => {
     expect(useSessionStore().token).toBeNull()
   })
 
+  it('muestra "Demasiados intentos" cuando el login responde 429', async () => {
+    stubFetch(() => Promise.reject(errorHttp(429, { statusCode: 429, message: 'ThrottlerException: Too Many Requests' })))
+    const { wrapper, correo, contrasena, enviar } = await abrirLogin()
+
+    await correo.setValue('ana@ejemplo.com')
+    await contrasena.setValue('equivocada')
+    await enviar()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Demasiados intentos. Espera un minuto e inténtalo de nuevo.')
+    expect(wrapper.text()).not.toContain('ThrottlerException')
+    expect(useSessionStore().token).toBeNull()
+  })
+
+  it('muestra el mensaje del backend cuando el login responde 403', async () => {
+    stubFetch(() => Promise.reject(errorHttp(403, { message: 'Tu rol no tiene acceso a Ruta.' })))
+    const { wrapper, correo, contrasena, enviar } = await abrirLogin()
+
+    await correo.setValue('fin@ejemplo.com')
+    await contrasena.setValue('secreta123')
+    await enviar()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Tu rol no tiene acceso a Ruta.')
+    expect(wrapper.text()).not.toContain('No se pudo iniciar sesión')
+    expect(useSessionStore().token).toBeNull()
+  })
+
+  it('un 403 sin mensaje del backend cae en el aviso genérico', async () => {
+    stubFetch(() => Promise.reject(errorHttp(403, {})))
+    const { wrapper, correo, contrasena, enviar } = await abrirLogin()
+
+    await correo.setValue('fin@ejemplo.com')
+    await contrasena.setValue('secreta123')
+    await enviar()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No se pudo iniciar sesión. Inténtalo de nuevo.')
+  })
+
   it('con credenciales válidas inicia sesión y va al inicio', async () => {
     stubFetch(() => Promise.resolve(SESION_API))
     const { correo, contrasena, enviar } = await abrirLogin()
