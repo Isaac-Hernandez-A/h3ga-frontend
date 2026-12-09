@@ -19,6 +19,8 @@ const toast = useToast()
 const subirAbierto = ref(false)
 
 const cargado = computed(() => props.documentos.length > 0)
+// Con el documento ya recibido el backend no deja reemplazarlo.
+const recibido = computed(() => props.documentos.some(x => x.estatus === 'si'))
 
 async function descargar(documento: DocumentoCliente) {
   try {
@@ -67,7 +69,8 @@ function alSubir() {
           icon="i-lucide-upload"
           size="sm"
           class="bg-profundo-500 text-white hover:bg-profundo-600"
-          :disabled="!tipo"
+          :disabled="!tipo || recibido"
+          :title="recibido ? 'Ya está recibido: no se puede reemplazar' : undefined"
           @click="subirAbierto = true"
         >
           Subir documento
@@ -127,6 +130,7 @@ function alSubir() {
           v-if="tipo"
           :cliente-id="clienteId"
           :tipos="[tipo]"
+          :recibidos="recibido ? [tipo.id] : []"
           @subido="alSubir"
           @cancelar="subirAbierto = false"
         />

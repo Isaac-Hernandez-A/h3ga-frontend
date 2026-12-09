@@ -15,7 +15,7 @@ export function useDashboard() {
     cargando.value = true
     fallo.value = false
     try {
-      datos.value = await api.get<DashboardResumen>('/dashboard', { query: { limite: LIMITE } })
+      datos.value = await api.get<DashboardResumen>('/ruta/dashboard', { query: { limite: LIMITE } })
     }
     catch {
       // useApi ya avisó los 403 y los errores de red.

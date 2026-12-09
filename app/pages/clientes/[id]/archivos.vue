@@ -158,6 +158,31 @@ async function guardarRevision() {
   }
 }
 
+// Marcar como recibido (asesor dueño o auxiliar con autorización): el backend responde 403 a los demás y 409 con el cliente pausado.
+const marcando = ref<string | null>(null)
+const errorRecibido = ref<string | null>(null)
+const tiposRecibidos = computed(() => [...new Set(documentos.value.filter(d => d.estatus === 'si').map(d => d.tipo_documento_id))])
+
+async function marcarRecibido(documento: DocumentoCliente) {
+  errorRecibido.value = null
+  marcando.value = documento.id
+  try {
+    const actualizado = await docs.marcarRecibido(id, documento.id)
+    documentos.value = documentos.value.map(x => (x.id === actualizado.id ? actualizado : x))
+  }
+  catch (e) {
+    if (!(e instanceof ApiError)) throw e
+    // Sin conexión ya lo avisó useApi.
+    if (e.status === 403) errorRecibido.value = 'Solo el asesor dueño del cliente y el auxiliar con autorización pueden marcar documentos como recibidos.'
+    else if (e.status === 409) errorRecibido.value = 'El cliente está pausado: reactívalo para poder marcar documentos como recibidos.'
+    else if (e.status === 404) errorRecibido.value = 'El documento ya no existe o no pertenece a este cliente. Actualiza la lista.'
+    else if (e.status !== 0) errorRecibido.value = 'No se pudo marcar el documento como recibido. Inténtalo de nuevo.'
+  }
+  finally {
+    marcando.value = null
+  }
+}
+
 // Subir un documento: el formulario es un componente (también lo usa el paso 2 del F0).
 const subirAbierto = ref(false)
 
@@ -363,8 +388,16 @@ async function alSubirse(nuevo: DocumentoCliente) {
           >
             No hay documentos que coincidan con los filtros.
           </p>
+          <template v-else>
+            <p
+              v-if="errorRecibido"
+              role="alert"
+              data-error-recibido
+              class="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            >
+              {{ errorRecibido }}
+            </p>
           <div
-            v-else
             class="overflow-x-auto rounded-xl border border-neutral-200"
           >
             <table class="w-full text-left">
@@ -430,6 +463,19 @@ async function alSubirse(nuevo: DocumentoCliente) {
                   </td>
                   <td class="px-4 py-3 text-right">
                     <UButton
+                      v-if="puedeRevisar && documento.estatus !== 'si'"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      icon="i-lucide-check-check"
+                      data-accion="marcar-recibido"
+                      :loading="marcando === documento.id"
+                      :disabled="marcando !== null"
+                      :aria-label="`Marcar como recibido ${documento.nombre_archivo_original}`"
+                      :title="'Marcar como recibido'"
+                      @click="marcarRecibido(documento)"
+                    />
+                    <UButton
                       v-if="puedeRevisar"
                       color="neutral"
                       variant="ghost"
@@ -453,6 +499,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
               </tbody>
             </table>
           </div>
+          </template>
 
           <nav
             v-if="totalPaginas > 1"
@@ -502,6 +549,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
         <DocumentoSubirFormulario
           :cliente-id="id"
           :tipos="tipos"
+          :recibidos="tiposRecibidos"
           @subido="alSubirse"
           @cancelar="subirAbierto = false"
         />
