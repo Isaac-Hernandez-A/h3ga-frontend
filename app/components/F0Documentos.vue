@@ -19,6 +19,7 @@ const requeridos = computed(() =>
     return tipo ? [tipo] : []
   }),
 )
+const recibidosEstatus = computed(() => [...new Set(props.documentos.filter(d => d.estatus === 'si').map(d => d.tipo_documento_id))])
 const recibido = (tipoId: number) => props.documentos.some(d => d.tipo_documento_id === tipoId)
 const nombreTipo = (tipoId: number) => props.tipos.find(t => t.id === tipoId)?.nombre ?? 'Documento'
 
@@ -124,6 +125,7 @@ function alSubirse(nuevo: DocumentoCliente) {
         <DocumentoSubirFormulario
           :cliente-id="clienteId"
           :tipos="tipos"
+          :recibidos="recibidosEstatus"
           @subido="alSubirse"
           @cancelar="subirAbierto = false"
         />
