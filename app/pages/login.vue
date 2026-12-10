@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { FormError } from '@nuxt/ui'
 import { ApiError } from '~/utils/api-error'
+import { puedeVerGestionDocumental } from '~/utils/permisos-gestion'
+import { useBackendActivoStore } from '~/stores/backend-activo'
+import { useGestionSessionStore } from '~/stores/gestion-session'
+import { esEntornoDesarrollo } from '~/utils/entorno-desarrollo'
 
 definePageMeta({ layout: 'auth' })
 
@@ -8,12 +12,23 @@ definePageMeta({ layout: 'auth' })
 const inputBase = 'rounded-none border-b-2 border-neutral-500 px-1 !text-black caret-black placeholder:text-neutral-500 focus:border-marca-600 focus:outline-none focus-visible:border-marca-600 focus-visible:outline-none focus-visible:ring-0'
 
 const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.'
+const esDesarrollo = esEntornoDesarrollo()
 
 const sesion = useSessionStore()
+const gestion = useGestionSessionStore()
+const backendActivo = useBackendActivoStore()
+const servidor = ref<'original' | 'gestion'>('original')
+const formulario = ref<{ clear: () => void } | null>(null)
 const estado = reactive({ correo: '', contrasena: '' })
 const verContrasena = ref(false)
 const enviando = ref(false)
 const errorGeneral = ref<string | null>(null)
+
+watch(servidor, () => {
+  estado.contrasena = ''
+  errorGeneral.value = null
+  formulario.value?.clear()
+})
 
 function validar(datos: typeof estado): FormError[] {
   const errores: FormError[] = []
@@ -28,13 +43,27 @@ async function entrar() {
   errorGeneral.value = null
   enviando.value = true
   try {
-    await sesion.iniciarSesion(estado.correo.trim(), estado.contrasena)
-    await navigateTo('/')
+    if (esDesarrollo && servidor.value === 'gestion') {
+      await gestion.iniciarSesion(estado.correo.trim(), estado.contrasena)
+      if (!gestion.verificarVigencia() || !puedeVerGestionDocumental(gestion.rol)) {
+        gestion.cerrarSesion()
+        errorGeneral.value = 'Tu rol de Gestión no tiene acceso a esta pantalla.'
+        return
+      }
+      backendActivo.seleccionar('gestion')
+      await navigateTo('/gestion-documental')
+    }
+    else {
+      await sesion.iniciarSesion(estado.correo.trim(), estado.contrasena)
+      backendActivo.seleccionar('original')
+      await navigateTo('/')
+    }
   }
   catch (error) {
     // 401 siempre muestra el mismo mensaje (correo inexistente, contraseña incorrecta o usuario inactivo).
     if (error instanceof ApiError && error.status === 401) errorGeneral.value = MENSAJE_CREDENCIALES
     // Sin conexión: useApi ya mostró el aviso.
+    else if (esDesarrollo && servidor.value === 'gestion' && error instanceof ApiError && error.status === 0) errorGeneral.value = error.message
     else if (!(error instanceof ApiError && error.status === 0)) errorGeneral.value = 'No se pudo iniciar sesión. Inténtalo de nuevo.'
   }
   finally {
@@ -59,7 +88,7 @@ async function entrar() {
     </p>
 
     <UAlert
-      v-if="sesion.mensaje"
+      v-if="servidor === 'original' && sesion.mensaje"
       class="mt-6"
       color="warning"
       variant="subtle"
@@ -68,12 +97,20 @@ async function entrar() {
     />
 
     <UForm
+      ref="formulario"
       :state="estado"
       :validate="validar"
       novalidate
       class="mt-8 space-y-6 [@media(max-height:820px)]:mt-5 [@media(max-height:820px)]:space-y-4 [@media(max-height:620px)]:mt-3 [@media(max-height:620px)]:space-y-2"
       @submit="entrar"
     >
+      <label v-if="esDesarrollo" class="block text-sm font-medium text-neutral-700">
+        Servidor
+        <select v-model="servidor" name="servidor" :disabled="enviando" class="mt-1 w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-neutral-900 focus-visible:outline-2 focus-visible:outline-marca-600 disabled:opacity-50">
+          <option value="original">Backend original</option>
+          <option value="gestion">Backend de Gestión</option>
+        </select>
+      </label>
       <UFormField
         label="Correo"
         name="correo"
