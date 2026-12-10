@@ -21,7 +21,8 @@ export interface CambioDeEstatus {
   fecha: string
   asesor: string
 }
-export interface AvanceDeAsesor { asesor_id: string, asesor: string, clientes: number, avance_promedio: number }
+// asesor_id es null en la fila "Sin asesor" (clientes sin asesor asignado), que va al final.
+export interface AvanceDeAsesor { asesor_id: string | null, asesor: string, clientes: number, avance_promedio: number }
 
 export interface ReporteOperativo {
   periodo: PeriodoReporte
@@ -32,11 +33,11 @@ export interface ReporteOperativo {
   cartera: { estatus: string[], etapas: FilaCartera[] }
   finalizados: { total: number, lista: EtapaFinalizada[] }
   vencimientos: { vencidos: number, por_vencer: number, lista: EtapaPorVencer[] }
-  // `tasa` es una fracción de 0 a 1.
+  // `tasa` es una fracción que puede pasar de 1 (p. ej. 1.3333): se muestra como porcentaje sin recortarla.
   rechazo: { tasa: number, bloqueos: number, etapas_con_cambios: number, motivos: { motivo: string, total: number }[] }
   clientes_nuevos: { total: number, por_regimen: { regimen: string, total: number }[] }
   // Cambios de estatus del periodo, los más recientes primero (máximo 20; `total` cuenta todos).
   trazabilidad: { total: number, lista: CambioDeEstatus[] }
-  // Solo para el Supervisor.
+  // Solo para el Supervisor: no viene para el Asesor.
   por_asesor?: AvanceDeAsesor[]
 }
