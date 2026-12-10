@@ -83,6 +83,20 @@ describe('ClienteFormulario', () => {
     expect(texto).toMatch(/entero de 0 o más/i)
   })
 
+  it('rechaza una CURP con mes o día inválidos y acepta una válida', async () => {
+    const { wrapper, campo, llenarValido, enviar } = await abrir()
+    await llenarValido()
+
+    for (const mala of ['AAAA659921HQRBCD01', 'AAAA651321HQRBCD01', 'AAAA650232HQRBCD01', 'AAAA650200HQRBCD01']) {
+      await campo('curp').setValue(mala)
+      await enviar()
+      expect(wrapper.text(), mala).toMatch(/curp.*formato/i)
+    }
+    await campo('curp').setValue('AAAA650221HQRBCD01')
+    await enviar()
+    expect(wrapper.text()).not.toMatch(/curp.*formato/i)
+  })
+
   it('las listas de régimen, ley probable y AFORE salen del catálogo del backend', async () => {
     const { campo } = await abrir()
 
