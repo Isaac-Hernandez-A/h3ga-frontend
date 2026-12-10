@@ -30,3 +30,12 @@ export function totalesPorEstatus(etapas: FilaCartera[], estatus: string[]) {
 export const porcentaje = (fraccion: number) => `${Math.round(fraccion * 1000) / 10}%`
 // 44.5 -> "44.5%", 20 -> "20%"
 export const porcentajeDe = (valor: number) => `${Math.round(valor * 10) / 10}%`
+
+// Mensaje en español para un error de GET /ruta/reportes (o de su PDF). `null`: sin conexión, que useApi ya avisó.
+export function mensajeErrorReporte(status: number): string | null {
+  if (status === 0) return null
+  if (status === 400) return 'El periodo o la fecha no son válidos. Elige un periodo semanal, mensual o trimestral y una fecha completa.'
+  if (status === 401) return 'Tu sesión ya no es válida. Inicia sesión de nuevo.'
+  if (status === 403) return 'Solo los asesores y supervisores pueden consultar los reportes.'
+  return 'No se pudo cargar el reporte.'
+}

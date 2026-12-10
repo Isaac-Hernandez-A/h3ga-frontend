@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { PeriodoReporte, ReporteOperativo } from '~/types/reporte'
+import { ApiError } from '~/utils/api-error'
 import { formatearFechaCorta, hoyISO } from '~/utils/fechas'
-import { colorEstatus, porcentaje, porcentajeDe, totalesPorEstatus, tramos } from '~/utils/reportes'
+import { colorEstatus, mensajeErrorReporte, porcentaje, porcentajeDe, totalesPorEstatus, tramos } from '~/utils/reportes'
 
 definePageMeta({ titulo: 'Reportes' })
 
@@ -13,6 +14,8 @@ const fecha = ref(hoyISO())
 const reporte = ref<ReporteOperativo | null>(null)
 const cargando = ref(true)
 const falloCarga = ref(false)
+const errorCarga = ref<{ status: number, mensaje: string } | null>(null)
+const errorPdf = ref<string | null>(null)
 const descargando = ref(false)
 
 const fechaValida = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(fecha.value))
@@ -24,13 +27,18 @@ async function cargar() {
   const consulta = ++consultaActual
   cargando.value = true
   falloCarga.value = false
+  errorCarga.value = null
   try {
     const datos = await api.generar(periodo.value, fecha.value)
     if (consulta === consultaActual) reporte.value = datos
   }
-  catch {
-    // useApi ya avisó los 403 y los errores de red.
-    if (consulta === consultaActual) falloCarga.value = true
+  catch (e) {
+    // useApi ya avisó los 403 y los errores de red; aquí se explica el motivo en la pantalla.
+    if (consulta === consultaActual) {
+      falloCarga.value = true
+      const status = e instanceof ApiError ? e.status : 500
+      errorCarga.value = { status, mensaje: mensajeErrorReporte(status) ?? 'No se pudo cargar el reporte.' }
+    }
   }
   if (consulta === consultaActual) cargando.value = false
 }
@@ -40,11 +48,19 @@ watch([periodo, fecha], cargar)
 async function exportarPdf() {
   if (!fechaValida.value) return
   descargando.value = true
+  errorPdf.value = null
   try {
-    await api.descargarPdf(periodo.value, fecha.value)
+    // El nombre de respaldo usa el inicio del periodo del reporte que se está viendo.
+    await api.descargarPdf(periodo.value, fecha.value, reporte.value?.desde ?? fecha.value)
   }
-  catch {
-    toast.add({ title: 'No se pudo descargar el reporte en PDF', color: 'error' })
+  catch (e) {
+    const status = e instanceof ApiError ? e.status : 500
+    const motivo = mensajeErrorReporte(status)
+    // Sin conexión ya lo avisó useApi.
+    if (motivo) {
+      errorPdf.value = status === 500 || status > 403 ? 'No se pudo descargar el reporte en PDF.' : motivo
+      toast.add({ title: 'No se pudo descargar el reporte en PDF', description: errorPdf.value, color: 'error' })
+    }
   }
   descargando.value = false
 }
@@ -140,10 +156,14 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
       class="rounded-2xl bg-white p-10 text-center shadow-sm"
       role="alert"
     >
-      <p class="text-red-700">
-        No se pudo cargar el reporte.
+      <p
+        data-error-reporte
+        class="text-red-700"
+      >
+        {{ errorCarga?.mensaje ?? 'No se pudo cargar el reporte.' }}
       </p>
       <UButton
+        v-if="errorCarga?.status !== 403"
         class="mt-3"
         color="neutral"
         variant="outline"
@@ -156,12 +176,21 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
 
     <template v-else-if="reporte">
       <p
+        v-if="errorPdf"
+        data-error-pdf
+        class="rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700"
+        role="alert"
+      >
+        {{ errorPdf }}
+      </p>
+      <p
         v-if="falloCarga"
         class="rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700"
         role="alert"
       >
-        No se pudo actualizar el reporte; se muestra el último que se cargó.
+        <span data-error-reporte>{{ errorCarga?.status === 500 || !errorCarga ? 'No se pudo actualizar el reporte; se muestra el último que se cargó.' : `${errorCarga.mensaje} Se muestra el último reporte que se cargó.` }}</span>
         <button
+          v-if="errorCarga?.status !== 403"
           type="button"
           data-accion="reintentar"
           class="font-semibold underline"
@@ -635,7 +664,7 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
               <tbody class="divide-y divide-neutral-100">
                 <tr
                   v-for="a in reporte.por_asesor"
-                  :key="a.asesor_id"
+                  :key="a.asesor_id ?? 'sin-asesor'"
                   data-asesor-fila
                 >
                   <td class="px-3 py-2.5">
