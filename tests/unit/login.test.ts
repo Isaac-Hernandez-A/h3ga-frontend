@@ -31,6 +31,11 @@ describe('Pantalla de login', () => {
     navigateToMock.mockReset()
   })
 
+  it('no muestra el selector fuera de desarrollo', async () => {
+    const { wrapper } = await abrirLogin()
+    expect(wrapper.find('select[name="servidor"]').exists()).toBe(false)
+  })
+
   it('CF-08 valida campos obligatorios y no llama a la API si faltan', async () => {
     const fetchMock = stubFetch(() => Promise.resolve(SESION_API))
     const { wrapper, enviar } = await abrirLogin()

@@ -21,3 +21,6 @@ Thumbs.db
 0.0.0.0
 playwright-report
 test-results
+
+
+middleware/auth.global.ts

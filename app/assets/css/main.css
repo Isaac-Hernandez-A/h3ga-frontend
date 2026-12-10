@@ -2,6 +2,7 @@
 @import "@nuxt/ui";
 
 @theme static {
+  --breakpoint-desktop: 90rem;
   /* Tipografías de la marca (@nuxt/fonts las descarga al detectar font-family). */
   --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;

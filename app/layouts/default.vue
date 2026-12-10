@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { menuPara, SECCION_SISTEMA, type EntradaMenu } from '~/utils/menu'
+import { puedeVerGestionDocumental } from '~/utils/permisos-gestion'
+import { useBackendActivoStore } from '~/stores/backend-activo'
+import { useGestionSessionStore } from '~/stores/gestion-session'
+import { esEntornoDesarrollo } from '~/utils/entorno-desarrollo'
 
 const sesion = useSessionStore()
+const gestion = useGestionSessionStore()
+const esDesarrollo = esEntornoDesarrollo()
+const backend = useBackendActivoStore()
+const usandoGestion = computed(() => esDesarrollo && backend.activo === 'gestion')
+const nombreUsuario = computed(() => usandoGestion.value ? [gestion.usuario?.nombre, gestion.usuario?.apellido_paterno, gestion.usuario?.apellido_materno].filter(Boolean).join(' ') : sesion.usuario?.nombre)
+const rolUsuario = computed(() => usandoGestion.value ? gestion.rol : sesion.usuario?.rol)
 const route = useRoute()
 const contraido = ref(false)
 // Cerrar sesión pide confirmación: un clic sin querer no debe sacar a nadie.
@@ -17,8 +27,20 @@ onMounted(() => {
   onBeforeUnmount(() => pantallaChica.removeEventListener('change', ajustar))
 })
 
-const entradas = computed(() => (sesion.usuario ? menuPara(sesion.usuario.rol) : []))
+const entradas = computed(() => usandoGestion.value
+  ? (puedeVerGestionDocumental(gestion.rol) ? [{ etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' }] : [])
+  : (sesion.usuario ? menuPara(sesion.usuario.rol) : []))
 const ajustes = computed(() => entradas.value.find(e => e.seccion === SECCION_SISTEMA))
+
+function cerrarSesionActiva() {
+  if (usandoGestion.value) {
+    gestion.cerrarSesion()
+    backend.seleccionar('ninguno')
+    return navigateTo('/login')
+  }
+  if (esDesarrollo) backend.seleccionar('ninguno')
+  return sesion.cerrarSesion()
+}
 
 // Las entradas de navegación, agrupadas por sección en el orden del menú.
 const secciones = computed(() => {
@@ -171,7 +193,7 @@ const claseEnlace = (ruta: string) => [
             data-accion="confirmar-cerrar-sesion"
             icon="i-lucide-log-out"
             class="bg-profundo-500 text-white hover:bg-profundo-600"
-            @click="sesion.cerrarSesion()"
+            @click="cerrarSesionActiva()"
           >
             Sí, cerrar sesión
           </UButton>
@@ -199,17 +221,18 @@ const claseEnlace = (ruta: string) => [
           </h1>
         </div>
         <div
-          v-if="sesion.usuario"
+          v-if="nombreUsuario"
           class="flex shrink-0 items-center gap-4"
         >
-          <CampanaAvisos />
+          <CampanaAvisos v-if="!usandoGestion" />
           <div class="text-right">
             <p class="font-semibold leading-tight text-profundo-900">
-              {{ sesion.usuario.nombre }}
+              {{ nombreUsuario }}
             </p>
             <span class="mt-0.5 inline-block rounded border border-profundo-500 px-2 text-xs capitalize text-profundo-500">
-              {{ sesion.usuario.rol }}
+              {{ rolUsuario }}
             </span>
+            <p v-if="esDesarrollo" class="mt-1 text-xs text-neutral-600">{{ usandoGestion ? 'Backend de Gestión' : 'Backend original' }}</p>
           </div>
         </div>
       </header>
