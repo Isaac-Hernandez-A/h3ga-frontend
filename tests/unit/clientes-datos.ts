@@ -42,7 +42,7 @@ export const CLIENTES: Cliente[] = [
 
 const usuario = { tipo_asesor_id: null, apellido_materno: '', fecha_creacion: '2026-01-01T00:00:00.000Z' }
 
-// Lo que responde GET /usuarios al Supervisor: de aquí salen los nombres de los asesores.
+// Lo que responde GET /ruta/usuarios al Supervisor: de aquí salen los nombres de los asesores.
 export const USUARIOS_SUPERVISOR: Usuario[] = [
   { ...usuario, id: ASESOR_A, rol_id: 1, nombre: 'Ana', apellido_paterno: 'Pérez', correo_electronico: 'ana@h3ga.mx', activo: true },
   { ...usuario, id: ASESOR_B, rol_id: 1, nombre: 'Carlos', apellido_paterno: 'Montes', correo_electronico: 'carlos@h3ga.mx', activo: true },

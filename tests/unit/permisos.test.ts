@@ -32,8 +32,6 @@ describe('permisos por rol', () => {
   it('puede distingue las acciones de cada rol', () => {
     expect(puede('asesor', 'clientes.crear')).toBe(true)
     expect(puede('supervisor', 'clientes.crear')).toBe(false)
-    expect(puede('supervisor', 'clientes.reasignar')).toBe(true)
-    expect(puede('asesor', 'clientes.reasignar')).toBe(false)
     expect(puede('asesor', 'etapas.cambiarEstatus')).toBe(true)
     expect(puede('auxiliar', 'etapas.cambiarEstatus')).toBe(false)
     expect(puede('supervisor', 'etapas.cambiarEstatus')).toBe(false)

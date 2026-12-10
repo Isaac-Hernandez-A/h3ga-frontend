@@ -283,8 +283,8 @@ describe('Cambio de estatus en el expediente', () => {
     return stubFetch((ruta, o) => {
       const r = ruta as string
       const { method, body } = o as Llamada[1]
-      if (r === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-      if (r === `/clientes/${CLIENTE.id}`) return Promise.resolve(CLIENTE)
+      if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+      if (r === `/ruta/clientes/${CLIENTE.id}`) return Promise.resolve(CLIENTE)
       if (r === `/clientes/${CLIENTE.id}/etapas`) return Promise.resolve(etapas)
       if (r === rutaEtapa(5) && method === 'PATCH') {
         if (opciones.rechazo) return Promise.reject(errorHttp(400, { message: 'Bloqueado requiere motivo_rechazo.' }))
@@ -297,7 +297,7 @@ describe('Cambio de estatus en el expediente', () => {
       if (r === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
       if (r === '/catalogos/leyes-probables') return Promise.resolve(LEYES)
       if (r === '/catalogos/afores') return Promise.resolve(AFORES)
-      if (r === '/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
+      if (r === '/ruta/usuarios') return Promise.resolve(USUARIOS_SUPERVISOR)
       if (r === '/agenda' || r === '/avisos') return Promise.resolve([])
       return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
     })

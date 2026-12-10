@@ -100,7 +100,7 @@ describe('Diseño con menú lateral', () => {
   async function abrirComo(rol: Rol, pendientes = 0) {
     setActivePinia(useNuxtApp().$pinia as Pinia)
     const fetchMock = stubFetch((ruta) => {
-      if (ruta === '/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+      if (ruta === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
       return Promise.resolve(Array.from({ length: pendientes }, (_, i) => ({ id: String(i), atendido: false })))
     })
     await useSessionStore().iniciarSesion('ana@ejemplo.com', 'secreta123')

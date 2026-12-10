@@ -112,7 +112,7 @@ describe('UsuarioFormulario', () => {
     expect(wrapper.emitted('guardado')).toBeUndefined()
   })
 
-  it('crear envía POST /usuarios con los campos del contrato y avisa al guardar', async () => {
+  it('crear envía POST /ruta/usuarios con los campos del contrato y avisa al guardar', async () => {
     const creado = { ...USUARIOS[1]!, id: '99999999-9999-4999-8999-999999999999', nombre: 'Ana María' }
     const fetchMock = stubFetch(() => Promise.resolve(creado))
     const { wrapper, llenarValido, enviar } = await abrir()
@@ -121,7 +121,7 @@ describe('UsuarioFormulario', () => {
     await enviar()
 
     const [ruta, opciones] = fetchMock.mock.calls[0] as [string, { method: string, body: Record<string, unknown> }]
-    expect(ruta).toBe('/usuarios')
+    expect(ruta).toBe('/ruta/usuarios')
     expect(opciones.method).toBe('POST')
     expect(opciones.body).toEqual({
       rol_id: 1,
@@ -160,7 +160,7 @@ describe('UsuarioFormulario', () => {
     expect(sinTipos.wrapper.find('[name="tipo_asesor_id"]').exists()).toBe(false)
   })
 
-  it('editar precarga los datos, no pide contraseña y envía PATCH /usuarios/{id}', async () => {
+  it('editar precarga los datos, no pide contraseña y envía PATCH /ruta/usuarios/{id}', async () => {
     const usuario = USUARIOS[3]!
     const fetchMock = stubFetch(() => Promise.resolve({ ...usuario, nombre: 'Iván Andrés' }))
     const { wrapper, campo, enviar } = await abrir({ usuario })
@@ -174,7 +174,7 @@ describe('UsuarioFormulario', () => {
     await enviar()
 
     const [ruta, opciones] = fetchMock.mock.calls[0] as [string, { method: string, body: Record<string, unknown> }]
-    expect(ruta).toBe(`/usuarios/${usuario.id}`)
+    expect(ruta).toBe(`/ruta/usuarios/${usuario.id}`)
     expect(opciones.method).toBe('PATCH')
     expect(opciones.body).toMatchObject({ nombre: 'Iván Andrés', rol_id: 2, correo_electronico: 'ivan.barrera@h3ga.mx' })
     expect(opciones.body).not.toHaveProperty('contrasena')
@@ -216,7 +216,7 @@ describe('UsuarioFormulario', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('envía PATCH /usuarios/{id}/contrasena con la nueva contraseña, acepta el 204 sin cuerpo y avisa del éxito', async () => {
+    it('envía PATCH /ruta/usuarios/{id}/contrasena con la nueva contraseña, acepta el 204 sin cuerpo y avisa del éxito', async () => {
       const fetchMock = stubFetch(() => Promise.resolve(undefined))
       const { wrapper, nueva, guardarContrasena } = await abrirReinicio()
 
@@ -224,7 +224,7 @@ describe('UsuarioFormulario', () => {
       await guardarContrasena()
 
       const [ruta, opciones] = fetchMock.mock.calls[0] as [string, { method: string, body: Record<string, unknown> }]
-      expect(ruta).toBe(`/usuarios/${usuario.id}/contrasena`)
+      expect(ruta).toBe(`/ruta/usuarios/${usuario.id}/contrasena`)
       expect(opciones.method).toBe('PATCH')
       expect(opciones.body).toEqual({ contrasena: 'clave-nueva-123' })
       expect(wrapper.text()).toMatch(/contraseña restablecida/i)
@@ -234,7 +234,7 @@ describe('UsuarioFormulario', () => {
     })
 
     it('no deja la contraseña escrita en pantalla ni en el cuerpo del PATCH de los datos del usuario', async () => {
-      const fetchMock = stubFetch((ruta) => Promise.resolve(ruta === `/usuarios/${usuario.id}/contrasena` ? undefined : usuario))
+      const fetchMock = stubFetch((ruta) => Promise.resolve(ruta === `/ruta/usuarios/${usuario.id}/contrasena` ? undefined : usuario))
       const { wrapper, nueva, guardarContrasena, enviar } = await abrirReinicio()
 
       await nueva().setValue('clave-nueva-123')
@@ -242,7 +242,7 @@ describe('UsuarioFormulario', () => {
       await enviar()
 
       expect(wrapper.html()).not.toContain('clave-nueva-123')
-      const datos = fetchMock.mock.calls.find(([ruta]) => ruta === `/usuarios/${usuario.id}`) as [string, { body: Record<string, unknown> }]
+      const datos = fetchMock.mock.calls.find(([ruta]) => ruta === `/ruta/usuarios/${usuario.id}`) as [string, { body: Record<string, unknown> }]
       expect(datos[1].body).not.toHaveProperty('contrasena')
     })
 

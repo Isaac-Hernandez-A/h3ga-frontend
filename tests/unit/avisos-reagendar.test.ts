@@ -21,7 +21,7 @@ function api(falla = false) {
   return stubFetch((ruta, o) => {
     const r = ruta as string
     const { method } = (o ?? {}) as Llamada[1]
-    if (r === '/auth/login') return Promise.resolve({ ...SESION_API })
+    if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API })
     if (r === '/avisos' && method === 'GET') return Promise.resolve([aviso])
     if (falla) return Promise.reject(errorHttp(400, { message: 'Dato inválido' }))
     if (r === '/agenda' && method === 'POST') return Promise.resolve({ id: 'ev1' })

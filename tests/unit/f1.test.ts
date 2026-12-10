@@ -30,6 +30,8 @@ type Llamada = [string, { method: string, body?: Record<string, unknown>, header
 type Registro = Record<string, unknown>
 
 const base = `/clientes/${CLIENTE.id}`
+// El cliente en sí (GET y PATCH) va por /ruta/clientes; sus subrutas (diagnóstico, etapas…) siguen bajo /clientes.
+const rutaCliente = `/ruta/clientes/${CLIENTE.id}`
 const D = `${base}/diagnostico`
 const nuevoId = (() => { let n = 0; return () => `n${String(++n).padStart(7, '0')}-0000-4000-8000-000000000000` })()
 
@@ -66,13 +68,13 @@ function api(opciones: Opciones = {}) {
     const r = ruta as string
     const { method, body = {} } = o as Llamada[1]
     const ok = (v: unknown) => Promise.resolve(v)
-    if (r === '/auth/login') return ok({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === base && method === 'GET') return ok(CLIENTE)
-    if (r === base && method === 'PATCH') return ok({ ...CLIENTE, ...body })
+    if (r === '/ruta/auth/login') return ok({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
+    if (r === rutaCliente && method === 'GET') return ok(CLIENTE)
+    if (r === rutaCliente && method === 'PATCH') return ok({ ...CLIENTE, ...body })
     if (r === `${base}/etapas`) return ok(RESPUESTA_ETAPAS)
     if (r === `${base}/documentos`) return ok([])
     if (r === `${base}/historial-laboral`) return ok({ id: 'h1', cliente_id: CLIENTE.id, semanas_issste: 0, salario_promedio: 1562.2, ultimo_patron: 'Cementos del Golfo S.A.B.', vigencia_derechos: 'si', activo: true })
-    if (r === '/usuarios' || r === '/agenda' || r === '/avisos') return ok(r === '/usuarios' ? USUARIOS_SUPERVISOR : [])
+    if (r === '/ruta/usuarios' || r === '/agenda' || r === '/avisos') return ok(r === '/ruta/usuarios' ? USUARIOS_SUPERVISOR : [])
     const cat = r.match(/^\/catalogos\/(.+)$/)
     if (cat) return CATALOGOS[cat[1]!] ? ok(CATALOGOS[cat[1]!]) : Promise.reject(errorHttp(404, { message: `catálogo sin simular: ${r}` }))
     if (!r.startsWith(base)) return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
@@ -342,7 +344,7 @@ describe('Diagnóstico Especializado F1 (wizard)', () => {
       const { wrapper, fetchMock } = await abrir(3, { diagnostico: DIAGNOSTICO })
       await radio(wrapper, 'ley_probable_id', '2').setValue(true)
       await clic(wrapper, 'guardar')
-      expect(cuerpo(fetchMock, 'PATCH', base)).toEqual({ ley_probable_id: 2 })
+      expect(cuerpo(fetchMock, 'PATCH', rutaCliente)).toEqual({ ley_probable_id: 2 })
       // El diagnóstico no recibe nada: no cambió ningún campo suyo.
       expect(llamadas(fetchMock, 'PATCH', D)).toHaveLength(0)
     })
