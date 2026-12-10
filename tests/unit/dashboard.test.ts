@@ -78,7 +78,7 @@ function api(rol: Rol, falla = false, respuesta: unknown = RESPUESTAS[rol]) {
   return stubFetch((ruta) => {
     const r = ruta as string
     if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === '/dashboard') return falla ? Promise.reject(errorHttp(500, { message: 'Error' })) : Promise.resolve(JSON.parse(JSON.stringify(respuesta)))
+    if (r === '/ruta/dashboard') return falla ? Promise.reject(errorHttp(500, { message: 'Error' })) : Promise.resolve(JSON.parse(JSON.stringify(respuesta)))
     // Nada más: el resumen ya viene calculado, con nombres y alcance por rol.
     return Promise.reject(errorHttp(404, { message: `sin simular: ${r}` }))
   })
@@ -117,7 +117,7 @@ describe('Dashboard de Inicio', () => {
   it('arma todo con una sola petición a GET /dashboard (sin leer clientes, etapas, documentos ni usuarios)', async () => {
     const { fetchMock } = await abrir('supervisor')
     const llamadas = (fetchMock.mock.calls as Llamada[]).filter(([r]) => r !== '/ruta/auth/login')
-    expect(llamadas.map(([r, o]) => `${o.method} ${r}`)).toEqual(['GET /dashboard'])
+    expect(llamadas.map(([r, o]) => `${o.method} ${r}`)).toEqual(['GET /ruta/dashboard'])
     expect(llamadas[0]![1].query).toEqual({ limite: 50 })
   })
 
@@ -129,6 +129,18 @@ describe('Dashboard de Inicio', () => {
       expect(tarjeta(wrapper, 'documentos').text()).toBe('1') // solo "Por confirmar": el "Con observaciones" ya se revisó
       expect(tarjeta(wrapper, 'detenidos').text()).toBe('1')
       expect(wrapper.find('[data-tarjeta="asesores"]').exists()).toBe(false)
+    })
+
+    it('los documentos sin estatus que el backend ya cuenta como "por confirmar" suben la tarjeta aunque la lista llegue recortada', async () => {
+      const respuesta = {
+        ...RESPUESTAS.asesor as typeof base,
+        resumen: { ...base.resumen, documentos_por_confirmar: 5 },
+        documentos_por_estatus: { si: 4, por_confirmar: 5, no: 1 },
+        total_documentos_pendientes: 6,
+      }
+      const { wrapper } = await abrir('asesor', false, respuesta)
+      expect(tarjeta(wrapper, 'documentos').text()).toBe('5')
+      expect(wrapper.text()).not.toMatch(/no se pudo cargar/i)
     })
 
     it('muestra la tabla de clientes con avance detenido, sin la columna de asesor', async () => {
@@ -247,7 +259,7 @@ describe('Dashboard de Inicio', () => {
 
     it('Refrescar vuelve a pedir el resumen', async () => {
       const { wrapper, fetchMock } = await abrir('asesor')
-      const pedidos = () => (fetchMock.mock.calls as [string][]).filter(([r]) => r === '/dashboard').length
+      const pedidos = () => (fetchMock.mock.calls as [string][]).filter(([r]) => r === '/ruta/dashboard').length
       expect(pedidos()).toBe(1)
       await wrapper.find('button[data-accion="refrescar"]').trigger('click')
       await flushPromises()

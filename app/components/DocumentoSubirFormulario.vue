@@ -2,7 +2,8 @@
 import type { DocumentoCliente, TipoDocumento } from '~/types/expediente'
 import { ApiError } from '~/utils/api-error'
 
-const props = defineProps<{ clienteId: string, tipos: TipoDocumento[] }>()
+// `recibidos`: tipos cuyo documento ya está recibido (estatus «si»); el backend ya no deja reemplazarlos.
+const props = defineProps<{ clienteId: string, tipos: TipoDocumento[], recibidos?: number[] }>()
 const emit = defineEmits<{ subido: [documento: DocumentoCliente], cancelar: [] }>()
 
 const MAXIMO_BYTES = 10 * 1024 * 1024
@@ -12,7 +13,8 @@ const docs = useDocumentos()
 const toast = useToast()
 
 // Con un solo tipo disponible (por ejemplo desde un documento requerido) ya viene elegido.
-const tipoElegido = ref<number | ''>(props.tipos.length === 1 ? props.tipos[0]!.id : '')
+const yaRecibido = (tipoId: number) => props.recibidos?.includes(tipoId) ?? false
+const tipoElegido = ref<number | ''>(props.tipos.length === 1 && !yaRecibido(props.tipos[0]!.id) ? props.tipos[0]!.id : '')
 const archivo = ref<File | null>(null)
 const referencia = ref('')
 const observaciones = ref('')
@@ -27,7 +29,9 @@ function alElegirArchivo(evento: Event) {
 
 // Mismas reglas que el backend (PDF, JPG o PNG de hasta 10 MB), validadas antes de enviar.
 function validar(): boolean {
-  errores.tipo = tipoElegido.value === '' ? 'Elige el tipo de documento' : undefined
+  errores.tipo = tipoElegido.value === ''
+    ? 'Elige el tipo de documento'
+    : yaRecibido(tipoElegido.value) ? 'Este documento ya está recibido y no se puede reemplazar.' : undefined
   if (!archivo.value) errores.archivo = 'Elige un archivo'
   else if (!MIMES_PERMITIDOS.includes(archivo.value.type)) errores.archivo = 'Solo se aceptan PDF, JPG o PNG.'
   else if (archivo.value.size > MAXIMO_BYTES) errores.archivo = 'El archivo no debe pesar más de 10 MB.'
@@ -53,7 +57,7 @@ async function subir() {
   catch (error) {
     if (!(error instanceof ApiError)) throw error
     // Sin conexión: useApi ya mostró el aviso.
-    if (error.status !== 0) errorSubida.value = error.status === 400 || error.status === 404 ? error.mensaje : 'No se pudo subir el documento. Inténtalo de nuevo.'
+    if (error.status !== 0) errorSubida.value = error.status === 400 || error.status === 404 || error.status === 409 ? error.mensaje : 'No se pudo subir el documento. Inténtalo de nuevo.'
   }
   finally {
     subiendo.value = false
@@ -79,8 +83,9 @@ const claseCampo = 'mt-1 w-full rounded-lg border border-marca-200 bg-white px-3
           v-for="tipo in tipos"
           :key="tipo.id"
           :value="tipo.id"
+          :disabled="yaRecibido(tipo.id)"
         >
-          {{ tipo.nombre }}
+          {{ tipo.nombre }}{{ yaRecibido(tipo.id) ? ' (ya recibido)' : '' }}
         </option>
       </select>
       <span

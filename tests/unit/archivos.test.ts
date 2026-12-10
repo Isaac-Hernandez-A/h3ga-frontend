@@ -24,7 +24,7 @@ mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 
 type Llamada = [string, { method: string, body?: unknown, headers?: Record<string, string>, responseType?: string }]
 
-function api(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS) {
+function api(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS, recibido?: (documentoId: string) => unknown) {
   const lista = documentos.map(d => ({ ...(d as object) }))
   const mock = stubFetch((ruta, opciones) => {
     const r = ruta as string
@@ -41,6 +41,11 @@ function api(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS) {
     }
     const revision = r.match(new RegExp(`^/clientes/${CLIENTE.id}/documentos/([^/]+)$`))
     if (revision && method === 'PATCH') return Promise.resolve(Object.assign(lista.find(d => (d as { id: string }).id === revision[1])!, (opciones as Llamada[1]).body))
+    const marca = r.match(new RegExp(`^/clientes/${CLIENTE.id}/documentos/([^/]+)/recibido$`))
+    if (marca && method === 'PATCH') {
+      if (recibido) return recibido(marca[1]!)
+      return Promise.resolve(Object.assign(lista.find(d => (d as { id: string }).id === marca[1])!, { estatus: 'si' }))
+    }
     if (r === '/catalogos/tipos-documento') return Promise.resolve(TIPOS_DOCUMENTO)
     if (r === '/catalogos/estatus') return Promise.resolve(ESTATUS)
     if (r === '/catalogos/regimenes') return Promise.resolve(REGIMENES)
@@ -57,10 +62,10 @@ function api(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS) {
   return mock as typeof mock & { raw: ReturnType<typeof vi.fn> }
 }
 
-async function abrir(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS) {
+async function abrir(rol: Rol = 'asesor', documentos: unknown[] = DOCUMENTOS, recibido?: (documentoId: string) => unknown) {
   setActivePinia(useNuxtApp().$pinia as Pinia)
   rutaMock.params.id = CLIENTE.id
-  const fetchMock = api(rol, documentos)
+  const fetchMock = api(rol, documentos, recibido)
   await useSessionStore().iniciarSesion('ana@ejemplo.com', 'secreta123')
   const wrapper = await mountSuspended(ArchivosPage)
   await vi.waitFor(() => expect(wrapper.text()).not.toMatch(/cargando/i))
@@ -386,5 +391,102 @@ describe('Archivos del cliente (ver archivos)', () => {
     const { wrapper } = await abrir()
 
     expect(wrapper.find('a[data-accion="regresar"]').attributes('href')).toBe(`/clientes/${CLIENTE.id}`)
+  })
+})
+
+describe('Archivos del cliente: marcar un documento como recibido', () => {
+  const PRIMERO = DOCUMENTOS[0]!.id // por_confirmar
+  const OBSERVADO = DOCUMENTOS[2]!.id // no
+  const fila = (w: Awaited<ReturnType<typeof abrir>>['wrapper'], nombre: string) => filas(w).find(f => f.text().includes(nombre))!
+  const marcas = (m: ReturnType<typeof api>) => (m.mock.calls as Llamada[]).filter(([r, o]) => o.method === 'PATCH' && r.endsWith('/recibido'))
+
+  beforeEach(() => {
+    sessionStorage.clear()
+    navigateToMock.mockReset()
+    document.body.innerHTML = ''
+  })
+
+  it('"Marcar recibido" lo ven el Asesor y el Auxiliar, no el Supervisor', async () => {
+    for (const [rol, esperado] of [['asesor', true], ['auxiliar', true], ['supervisor', false]] as const) {
+      const { wrapper } = await abrir(rol)
+      expect(wrapper.find('button[data-accion="marcar-recibido"]').exists(), rol).toBe(esperado)
+      wrapper.unmount()
+    }
+  })
+
+  it('solo aparece en los documentos que aún no están recibidos', async () => {
+    const { wrapper } = await abrir('asesor')
+    expect(fila(wrapper, 'Constancia de semanas cotizadas.pdf').find('button[data-accion="marcar-recibido"]').exists()).toBe(true)
+    expect(fila(wrapper, 'Identificación oficial.png').find('button[data-accion="marcar-recibido"]').exists()).toBe(true)
+    expect(fila(wrapper, 'Baja del régimen obligatorio.pdf').find('button[data-accion="marcar-recibido"]').exists()).toBe(false)
+  })
+
+  it('envía PATCH sin cuerpo a /recibido y deja la fila como "Aprobado"', async () => {
+    const { wrapper, fetchMock } = await abrir('asesor')
+    await fila(wrapper, 'Constancia de semanas cotizadas.pdf').find('button[data-accion="marcar-recibido"]').trigger('click')
+    await vi.waitFor(() => expect(marcas(fetchMock)).toHaveLength(1))
+    const [ruta, opciones] = marcas(fetchMock)[0]!
+    expect(ruta).toBe(`/clientes/${CLIENTE.id}/documentos/${PRIMERO}/recibido`)
+    expect(opciones.body).toBeUndefined()
+    await vi.waitFor(() => expect(fila(wrapper, 'Constancia de semanas cotizadas.pdf').text()).toContain('Aprobado'))
+    expect(fila(wrapper, 'Constancia de semanas cotizadas.pdf').find('button[data-accion="marcar-recibido"]').exists()).toBe(false)
+  })
+
+  it('un documento observado también se puede marcar como recibido', async () => {
+    const { wrapper, fetchMock } = await abrir('auxiliar')
+    await fila(wrapper, 'Identificación oficial.png').find('button[data-accion="marcar-recibido"]').trigger('click')
+    await vi.waitFor(() => expect(marcas(fetchMock)[0]![0]).toContain(OBSERVADO))
+  })
+
+  it('un 403 explica quién puede marcar documentos y no cambia la fila', async () => {
+    const { wrapper } = await abrir('asesor', DOCUMENTOS, () => Promise.reject(errorHttp(403, { message: 'Prohibido' })))
+    await fila(wrapper, 'Constancia de semanas cotizadas.pdf').find('button[data-accion="marcar-recibido"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[role="alert"][data-error-recibido]').exists()).toBe(true))
+    expect(wrapper.find('[data-error-recibido]').text()).toMatch(/asesor dueño del cliente|auxiliar/i)
+    expect(fila(wrapper, 'Constancia de semanas cotizadas.pdf').text()).toContain('Por confirmar')
+  })
+
+  it('un 409 avisa que el cliente está pausado', async () => {
+    const { wrapper } = await abrir('asesor', DOCUMENTOS, () => Promise.reject(errorHttp(409, { message: 'Cliente pausado' })))
+    await fila(wrapper, 'Constancia de semanas cotizadas.pdf').find('button[data-accion="marcar-recibido"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-error-recibido]').exists()).toBe(true))
+    expect(wrapper.find('[data-error-recibido]').text()).toMatch(/pausado/i)
+  })
+
+  it('un 404 pide actualizar la lista y otro error lo dice sin culpar al usuario', async () => {
+    const { wrapper } = await abrir('asesor', DOCUMENTOS, () => Promise.reject(errorHttp(404, { message: 'No existe' })))
+    await fila(wrapper, 'Constancia de semanas cotizadas.pdf').find('button[data-accion="marcar-recibido"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-error-recibido]').text()).toMatch(/ya no existe|actualiza/i))
+  })
+
+  it('el aviso de error se cierra al volver a intentar con éxito', async () => {
+    let intento = 0
+    const { wrapper } = await abrir('asesor', DOCUMENTOS, (id) => {
+      intento++
+      return intento === 1 ? Promise.reject(errorHttp(409, { message: 'x' })) : Promise.resolve({ ...DOCUMENTOS.find(d => d.id === id)!, estatus: 'si' })
+    })
+    const boton = () => fila(wrapper, 'Constancia de semanas cotizadas.pdf').find('button[data-accion="marcar-recibido"]')
+    await boton().trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-error-recibido]').exists()).toBe(true))
+    await boton().trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-error-recibido]').exists()).toBe(false))
+  })
+
+  describe('un documento ya recibido no se reemplaza', () => {
+    async function abrirSubir(rol: Rol = 'asesor') {
+      const base = await abrir(rol)
+      await base.wrapper.find('button[data-accion="anadir"]').trigger('click')
+      await vi.waitFor(() => expect(enDocumento('select[name="tipo_documento_id"]')).not.toBeNull())
+      return base
+    }
+    const opcion = (tipoId: number) => document.body.querySelector<HTMLOptionElement>(`select[name="tipo_documento_id"] option[value="${tipoId}"]`)!
+
+    it('en el formulario de subida el tipo ya recibido sale deshabilitado y con "(ya recibido)"', async () => {
+      await abrirSubir()
+      expect(opcion(2).disabled).toBe(true)
+      expect(opcion(2).textContent).toMatch(/ya recibido/i)
+      expect(opcion(1).disabled).toBe(false)
+      expect(opcion(1).textContent).not.toMatch(/ya recibido/i)
+    })
   })
 })
