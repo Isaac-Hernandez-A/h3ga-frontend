@@ -5,8 +5,10 @@ import { ApiError } from '~/utils/api-error'
 import { useEsperaGestion } from '~/composables/useEsperaGestion'
 import { esTareaPendiente, estadoEtapaVisible } from '~/utils/gestion-etapas'
 import type { EtapaGestionVisible } from '~/utils/gestion-etapas'
-import type { DatosInstitucionalesGestion, DetalleClienteGestion, DocumentoGestion, ExpedienteGestion, TareaGestion } from '~/types/gestion-documental-detalle'
+import type { DatosInstitucionalesGestion, DetalleClienteGestion, DocumentoGestion, EnvioGestion, ExpedienteGestion, TareaGestion } from '~/types/gestion-documental-detalle'
 import type { AforeGestion, AsignacionGestion, EtapasClienteGestion, EstatusGestion } from '~/types/gestion-documental-api'
+
+
 
 type Estado = 'pending' | 'success' | 'error'
 export function useGestionDetalle(id: Ref<string>) {
@@ -18,6 +20,7 @@ export function useGestionDetalle(id: Ref<string>) {
   const detalle = ref<DetalleClienteGestion | null>(null)
   const institucional = ref<DatosInstitucionalesGestion | null>(null)
   const documentos = ref<DocumentoGestion[]>([])
+  const envios = ref<EnvioGestion[]>([])
   const tareas = ref<TareaGestion[]>([])
   // null = no se pudieron consultar; [] = se consultaron y no hay etapas asignadas al proceso.
   const etapasCliente = ref<EtapaGestionVisible[] | null>(null)
@@ -37,6 +40,9 @@ export function useGestionDetalle(id: Ref<string>) {
   const errorTareas = ref<number | null>(null)
   const errorInstitucional = ref<number | null>(null)
   const error = ref<number | null>(null)
+const estadoEnvios = ref<Estado>('pending')
+const errorEnvios = ref<number | null>(null)
+
   let secuencia = 0
   let montado = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -51,17 +57,19 @@ export function useGestionDetalle(id: Ref<string>) {
     detalle.value = null
     institucional.value = null
     documentos.value = []
+    envios.value = []
     tareas.value = []
     etapasCliente.value = null
     fasesCliente.value = []
     avanceGlobal.value = null
     afore.value = null
     asesorAsignado.value = null
-    estado.value = estadoDetalle.value = estadoDocumentos.value = estadoTareas.value = estadoInstitucional.value = estadoEtapas.value = 'pending'
+    estado.value = estadoDetalle.value = estadoDocumentos.value = estadoEnvios.value = estadoTareas.value = estadoInstitucional.value = estadoEtapas.value = 'pending'
     error.value = null
     errorDocumentos.value = null
     errorTareas.value = null
     errorInstitucional.value = null
+    errorEnvios.value = null
   }
 
   async function cargar() {
@@ -93,7 +101,20 @@ export function useGestionDetalle(id: Ref<string>) {
       if (!Array.isArray(v)) throw new Error('Respuesta documental inválida')
       if (turno === secuencia) { documentos.value = v; estadoDocumentos.value = 'success' }
     }).catch((e: unknown) => { if (turno === secuencia) { espera.registrar(e); errorDocumentos.value = e instanceof ApiError ? e.status : 0; estadoDocumentos.value = 'error' } })
-    const informacion = api.get<DetalleClienteGestion>(`/ruta/clientes/${clienteId}`).then((v) => {
+    const enviosDocumentales = api.get<EnvioGestion[]>(`/gestion/documental/clientes/${clienteId}/envios`).then((v: EnvioGestion[]) => {
+  if (!Array.isArray(v)) throw new Error('Respuesta de envíos documentales inválida')
+  if (turno === secuencia) {
+    envios.value = v
+    estadoEnvios.value = 'success'
+  }
+}).catch((e: unknown) => {
+  if (turno === secuencia) {
+    espera.registrar(e)
+    errorEnvios.value = e instanceof ApiError ? e.status : 0
+    estadoEnvios.value = 'error'
+  }
+})
+      const informacion = api.get<DetalleClienteGestion>(`/ruta/clientes/${clienteId}`).then((v) => {
       if (!v || v.id !== clienteId) throw new Error('Respuesta de cliente inválida')
       if (turno === secuencia) { detalle.value = v; estadoDetalle.value = 'success' }
     }).catch((e: unknown) => { if (turno === secuencia) { espera.registrar(e); estadoDetalle.value = 'error' } })
@@ -140,7 +161,7 @@ export function useGestionDetalle(id: Ref<string>) {
         estadoTareas.value = 'success'
       }
     }).catch((e: unknown) => { if (turno === secuencia) { espera.registrar(e); errorTareas.value = e instanceof ApiError ? e.status : 0; estadoTareas.value = 'error' } })
-    await Promise.all([docs, informacion, datosInstitucionales, afores, etapas, asignacion, pendientes])
+    await Promise.all([docs, enviosDocumentales, informacion, datosInstitucionales, afores, etapas, asignacion, pendientes])
     if (turno !== secuencia) return
     const aforeId = detalle.value?.afore_id
     afore.value = aforeId == null ? null : catalogoAfores.find(a => a.id === aforeId)?.nombre ?? null
@@ -157,5 +178,5 @@ export function useGestionDetalle(id: Ref<string>) {
   }, { flush: 'sync' })
   onMounted(() => { montado = true; void cargar() })
   onBeforeUnmount(() => { montado = false; secuencia++; clearTimeout(timer) })
-  return { cliente, detalle, institucional, documentos, tareas, tareasPendientes, etapasCliente, fasesCliente, avanceGlobal, afore, estado, estadoDetalle, estadoInstitucional, estadoDocumentos, estadoTareas, estadoEtapas, error, errorDocumentos, errorInstitucional, errorTareas, esAsesor, esAuxiliar, nombreAsesor, cargar, api, segundosEspera: espera.segundos, registrarLimite: espera.registrar, limiteActivo: espera.bloqueado }
+  return { cliente, detalle, institucional, documentos, tareas, tareasPendientes, etapasCliente, fasesCliente, avanceGlobal, afore, estado, estadoDetalle, estadoInstitucional, estadoDocumentos, estadoTareas, estadoEtapas, error, errorDocumentos, errorInstitucional, errorTareas, esAsesor, esAuxiliar, nombreAsesor, cargar, api, segundosEspera: espera.segundos, registrarLimite: espera.registrar, limiteActivo: espera.bloqueado, envios, estadoEnvios, errorEnvios }
 }

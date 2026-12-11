@@ -86,3 +86,28 @@ export interface TareaGestion {
   creado_en: string
   etapa_tramite_id?: string | null
 }
+
+
+export interface EnvioGestion {
+  id: string
+  titulo: string
+  tipo_documento_id: number
+  actualizado_en: string
+  tipo_documento: {
+    id: number
+    nombre: string
+  } | null
+  estatus_envio_documento: {
+    id: number
+    nombre: string
+    orden: number
+    es_final: boolean
+  } | null
+  versiones_documento: {
+    id: string
+    numero_version: number
+    nombre_archivo_original: string | null
+    mime_type: string | null
+    fecha_carga: string
+  }[]
+}
