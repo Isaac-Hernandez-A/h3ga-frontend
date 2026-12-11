@@ -14,10 +14,6 @@ const eliminarAbierto = computed({
   set: v => { if (!v) eliminar.value = null },
 })
 
-
-function confirmarEliminacion(d: DocumentoGestion) {
-  eliminar.value = d
-}
 async function eliminarDocumento() {
   const documento = eliminar.value
 
@@ -50,7 +46,7 @@ async function eliminarDocumento() {
 }
 const route = useRoute()
 const id = computed(() => String(route.params.id ?? ''))
-const { cliente, detalle, institucional, documentos, tareasPendientes, etapasCliente, fasesCliente, avanceGlobal, afore, estado, estadoDetalle, estadoInstitucional, estadoDocumentos, estadoTareas, estadoEtapas, error, errorDocumentos, errorTareas, nombreAsesor, cargar, api, segundosEspera, registrarLimite, limiteActivo, envios, estadoEnvios, errorEnvios } = useGestionDetalle(id)
+const { cliente, detalle, institucional, tareasPendientes, etapasCliente, fasesCliente, avanceGlobal, afore, estado, estadoDetalle, estadoInstitucional, estadoTareas, estadoEtapas, error, errorTareas, nombreAsesor, cargar, api, segundosEspera, registrarLimite, limiteActivo, envios, estadoEnvios, errorEnvios } = useGestionDetalle(id)
 const busqueda = ref('')
 const filtro = ref('')
 const pagina = ref(1)
@@ -536,14 +532,8 @@ const columnas = [
   { accessorKey: 'estado', header: 'Estado' },
   { accessorKey: 'acciones', header: 'Acciones' },
 ]
-const estadosDocumentales = {
-  si: { texto: 'Aprobado', color: 'success', icono: 'i-lucide-circle-check' },
-  por_confirmar: { texto: 'Pendiente', color: 'warning', icono: 'i-lucide-clock' },
-  no: { texto: 'Cancelado', color: 'error', icono: 'i-lucide-circle-x' },
-} as const
 const fasesPorId = computed(() => new Map(fasesCliente.value.map(etapa => [etapa.id, etapa.nombre])))
 const faseTarea = (tarea: { etapa_tramite_id?: string | null }) => tarea.etapa_tramite_id ? fasesPorId.value.get(tarea.etapa_tramite_id) ?? null : null
-const estadoDocumento = (estado: DocumentoGestion['estatus']) => estado && estadosDocumentales[estado] ? estadosDocumentales[estado] : { texto: 'No disponible', color: 'neutral' as const, icono: 'i-lucide-circle-help' }
 const fecha = (v: string | null | undefined) => v ? formatearFechaCorta(fechaLocalISO(v)) : 'No disponible'
 const mensaje = computed(() => error.value === 404 ? 'Cliente no encontrado o fuera de tu alcance.' : error.value === 403 ? 'No tienes permiso para consultar este expediente.' : error.value === 401 ? 'La sesión de Gestión venció o no es válida.' : error.value === 429 ? 'Se alcanzó el límite de solicitudes.' : 'No se pudo cargar el expediente.')
 const mensajeSecundario = (codigo: number | null, seccion: string) => codigo === 401 ? 'La sesión de Gestión venció o no es válida.' : codigo === 403 ? `No tienes permiso para consultar ${seccion}.` : codigo === 429 ? 'Se alcanzó el límite de solicitudes.' : `No se pudieron consultar ${seccion}.`
@@ -588,75 +578,6 @@ function elegirArchivo(e: Event) {
 }
 
 function cerrarVista() { vistaTurno++; if (vista.value) URL.revokeObjectURL(vista.value); vista.value = null; vistaNombre.value = '' }
-
-async function visualizar(d: DocumentoGestion) {
-  if (limiteActivo()) return
-
-  cerrarVista()
-  documentoVisualizado.value = d
-
-  const turno = vistaTurno
-
-  try {
-    const resultado = await api.obtenerArchivo(
-      `/gestion/documental/documentos/${d.id}/visualizar`,
-      d.nombre_archivo_original ?? 'Documento',
-    )
-
-    if (turno !== vistaTurno) return
-
-    const tiposPermitidos = [
-      'application/pdf',
-      'image/png',
-      'image/jpeg',
-      MIME_DOCX,
-    ]
-
-    if (!tiposPermitidos.includes(resultado.blob.type)) {
-      toast.add({
-        title: 'Vista previa no disponible',
-        description: 'No se reconoce el formato del documento.',
-        color: 'warning',
-      })
-      return
-    }
-
-    vistaMime.value = resultado.blob.type
-    vistaNombre.value = resultado.nombre
-    vista.value = URL.createObjectURL(resultado.blob)
-
-    if (resultado.blob.type === MIME_DOCX) {
-      await nextTick()
-
-      if (turno !== vistaTurno || !docxContainer.value) return
-
-      const { renderAsync } = await import('docx-preview')
-
-      docxContainer.value.innerHTML = ''
-
-      await renderAsync(
-        resultado.blob,
-        docxContainer.value,
-        undefined,
-        {
-          breakPages: true,
-          inWrapper: true,
-        },
-      )
-    }
-  } catch (e) {
-    if (turno === vistaTurno) {
-      const limitado = registrarLimite(e)
-
-      toast.add({
-        title: limitado
-          ? 'Se alcanzó el límite de solicitudes'
-          : 'No se pudo visualizar el documento',
-        color: 'error',
-      })
-    }
-  }
-}
 
 async function descargarDocumento(d: DocumentoGestion) {
   if (limiteActivo()) return
@@ -821,7 +742,7 @@ onMounted(() => {
     {{ row.original.tipo }}
   </template>
 
-  <template #fase-cell="{ row }">
+  <template #fase-cell>
     No disponible
   </template>
 
