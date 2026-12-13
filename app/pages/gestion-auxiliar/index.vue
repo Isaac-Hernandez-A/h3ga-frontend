@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useGestionAuxiliar } from '~/composables/useGestionAuxiliar'
 import type { DocumentoEnvioAuxiliar } from '~/types/gestion-auxiliar'
+import { mensajeErrorOperacion } from '~/utils/gestion-auxiliar'
 import AuxiliarResumenCard from '~/components/gestion-auxiliar/AuxiliarResumenCard.vue'
 import AuxiliarPanelClientes from '~/components/gestion-auxiliar/AuxiliarPanelClientes.vue'
 import AuxiliarPanelTareas from '~/components/gestion-auxiliar/AuxiliarPanelTareas.vue'
@@ -47,29 +48,31 @@ const {
   asignarCliente,
   cambiarActivoAsignacion,
   crearTarea,
-  cambiarEstadoTarea,
   revisarEnvio,
   descargarDocumento,
-  opcionesTarea,
   cargarFasesCliente,
   segundosEspera,
   limiteActivo,
+  guardarObservaciones,
 } = useGestionAuxiliar()
 
 const modalVincular = ref(false)
 const modalAsignar = ref(false)
 const modalTarea = ref(false)
-const revision = ref<{ documento: DocumentoEnvioAuxiliar, resultado: 'validado' | 'no_validado' } | null>(null)
+const revision = ref<DocumentoEnvioAuxiliar | null>(null)
+const observacionesAbiertas = ref(false)
+const guardandoObservaciones = ref(false)
+const toast = useToast()
 
 const revisionAbierta = computed({
-  get: () => revision.value !== null,
-  set: (abierto) => { if (!abierto) revision.value = null },
+  get: () => observacionesAbiertas.value,
+  set: (abierto) => { observacionesAbiertas.value = abierto },
 })
 
 const pestanas = [
-  { id: 'clientes', etiqueta: 'Clientes asignados' },
-  { id: 'tareas', etiqueta: 'Tareas' },
-  { id: 'documentos', etiqueta: 'Documentos enviados' },
+  { id: 'clientes', etiqueta: 'Clientes asignados', icono: 'i-lucide-users-round' },
+  { id: 'tareas', etiqueta: 'Tareas', icono: 'i-lucide-list-checks' },
+  { id: 'documentos', etiqueta: 'Documentos enviados', icono: 'i-lucide-file-text' },
 ] as const
 
 const mensajesCarga: Record<number, string> = {
@@ -105,9 +108,55 @@ function abrirNuevaTarea() {
   modalTarea.value = true
 }
 
-function abrirRevision(documento: DocumentoEnvioAuxiliar, resultado: 'validado' | 'no_validado') {
+function abrirRevision(documento: DocumentoEnvioAuxiliar) {
   if (!esAsesor.value) return
-  revision.value = { documento, resultado }
+  revision.value = documento
+  observacionesAbiertas.value = true
+}
+async function guardarRevisionObservaciones(
+  documento: DocumentoEnvioAuxiliar,
+  comentario: string
+) {
+  if (
+    !esAsesor.value ||
+    guardandoObservaciones.value ||
+    limiteActivo()
+  ) return
+
+  guardandoObservaciones.value = true
+
+  try {
+    await guardarObservaciones(
+      documento.id,
+      comentario
+    )
+
+    observacionesAbiertas.value = false
+    revision.value = null
+
+    toast.add({
+      title: 'Observaciones guardadas',
+      description: 'Las observaciones se guardaron correctamente.',
+      color: 'success',
+    })
+
+    await cargarDocumentos()
+  }
+  catch (e) {
+    toast.add({
+      title: 'No se pudieron guardar las observaciones',
+      description: mensajeErrorOperacion(e),
+      color: 'error',
+    })
+  }
+  finally {
+    guardandoObservaciones.value = false
+  }
+}
+
+async function validarDocumento(documento: DocumentoEnvioAuxiliar) {
+  if (!esAsesor.value) return
+  await revisarEnvio(documento.id, 'validado')
 }
 
 async function descargar(documento: DocumentoEnvioAuxiliar) {
@@ -131,6 +180,7 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
         icon="i-lucide-user-plus"
         data-accion="abrir-vincular"
         :disabled="limiteActivo()"
+        class="bg-white hover:bg-profundo-200 text-black border-2 border-profundo-200"
         @click="abrirVincular"
       >
         Vincular auxiliar
@@ -176,8 +226,8 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
         </div>
       </div>
 
-      <div class="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
-        <aside class="min-w-0 space-y-4 rounded-xl bg-white p-4 shadow-md sm:p-5 lg:sticky lg:top-6">
+      <div class="grid min-w-0 grid-cols-1 items-start gap-6 min-[1025px]:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+        <aside class="min-w-0 w-full space-y-4 rounded-xl bg-white p-4 shadow-md sm:p-5">
           <div class="flex items-baseline justify-between gap-3">
             <div>
               <h2 class="font-display text-xl font-semibold text-profundo-900">Mis auxiliares</h2>
@@ -240,10 +290,10 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
           </UButton>
         </div>
 
-        <div v-else class="min-w-0 rounded-xl bg-white p-4 shadow-md sm:p-6">
+        <div v-else class="min-w-0 w-full rounded-xl bg-white p-4 shadow-md sm:p-6">
           <div class="flex flex-wrap items-start justify-between gap-4 border-b border-neutral-200 pb-4">
             <div class="flex min-w-0 items-start gap-4">
-              <span class="flex size-14 shrink-0 items-center justify-center rounded-full bg-profundo-100 text-lg font-semibold text-profundo-700" aria-hidden="true">
+              <span class="flex size-14 shrink-0 items-center justify-center rounded-full bg-acento-300 text-lg font-semibold text-profundo-900" aria-hidden="true">
                 {{ auxiliarSeleccionado.iniciales }}
               </span>
               <div class="min-w-0">
@@ -267,7 +317,7 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
             </div>
             <UButton
               v-if="esAsesor"
-              icon="i-lucide-user-plus"
+              icon="i-lucide-smile-plus"
               data-accion="abrir-asignar-cliente"
               :disabled="limiteActivo() || clientesDisponiblesParaAsignar.length === 0"
               @click="abrirAsignar"
@@ -286,10 +336,11 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
               :data-pestana="tab.id"
               class="-mb-px border-b-2 px-0.5 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-marca-600"
               :class="pestana === tab.id
-                ? 'border-marca-600 text-marca-700'
+                ? 'border-marca-500 text-profundo-900'
                 : 'border-transparent text-neutral-600 hover:text-profundo-900'"
               @click="cambiarPestana(tab.id)"
             >
+              <UIcon :name="tab.icono" class="mr-1.5 inline-block size-4 align-text-bottom" />
               {{ tab.etiqueta }}
             </button>
           </div>
@@ -309,8 +360,6 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
               :fases-por-cliente="fasesPorCliente"
               :puede-crear="esAsesor"
               :bloqueado="limiteActivo()"
-              :opciones="opcionesTarea"
-              :cambiar-estado="cambiarEstadoTarea"
               @nueva="abrirNuevaTarea"
             />
 
@@ -325,7 +374,8 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
               :segundos-espera="segundosEspera"
               :reintentar="cargarDocumentos"
               :descargar="descargar"
-              @revisar="abrirRevision"
+              @observaciones="abrirRevision"
+              @validar="validarDocumento"
             />
           </div>
         </div>
@@ -357,11 +407,10 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
     />
 
     <RevisarEnvioModal
-      v-model:open="revisionAbierta"
-      :documento="revision?.documento ?? null"
-      :resultado="revision?.resultado ?? 'validado'"
-      :bloqueado="limiteActivo()"
-      :revisar="revisarEnvio"
-    />
+  v-model:open="revisionAbierta"
+  :documento="revision"
+  :guardando="guardandoObservaciones"
+  @guardar="guardarRevisionObservaciones"
+/>
   </section>
 </template>

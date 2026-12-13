@@ -9,6 +9,7 @@ import {
   accionesTarea,
   clientesDeAuxiliar,
   consolidarDocumentos,
+  contarTareasPendientes,
   estadoDocumento,
   etiquetaEstadoDocumento,
   mensajeErrorOperacion,
@@ -131,6 +132,27 @@ function envio(
 }
 
 describe('gestión auxiliar: resumen de auxiliares', () => {
+  it('separa el total asignado del conteo pendiente y mantiene las tareas por auxiliar', () => {
+    const auxiliarA = uuid(1)
+    const auxiliarB = uuid(2)
+    const cliente = uuid(100)
+    const tareas = [
+      tarea(uuid(20), auxiliarA, cliente, 'pendiente'),
+      tarea(uuid(21), auxiliarA, cliente, 'en_proceso'),
+      tarea(uuid(22), auxiliarA, cliente, 'validada'),
+      tarea(uuid(23), auxiliarA, cliente, 'cancelada'),
+      tarea(uuid(24), auxiliarA, cliente, 'validada'),
+      tarea(uuid(25), auxiliarA, cliente, 'cancelada'),
+      tarea(uuid(26), auxiliarB, cliente, 'pendiente'),
+    ]
+    const asignadasA = tareas.filter(t => t.auxiliar_id === auxiliarA)
+
+    expect(asignadasA).toHaveLength(6)
+    expect(new Set(asignadasA.map(t => t.id)).size).toBe(6)
+    expect(contarTareasPendientes(tareas, auxiliarA)).toBe(2)
+    expect(contarTareasPendientes(tareas, auxiliarB)).toBe(1)
+  })
+
   it('conserva auxiliares con asignaciones históricas y cuenta solo asignaciones activas y tareas abiertas', () => {
     const auxiliarA = uuid(1)
     const auxiliarB = uuid(2)

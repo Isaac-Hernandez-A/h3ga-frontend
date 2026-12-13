@@ -248,8 +248,7 @@ export function consolidarDocumentos(
     const fase = tarea?.etapa_tramite_id
       ? fases.get(`${envio.cliente_id}:${tarea.etapa_tramite_id}`) ?? null
       : null
-    const observaciones = version?.comentario?.trim()
-      || (version?.resultado === 'validado' ? 'Aprobado' : 'Sin descripción')
+    const observaciones = version?.comentario?.trim() || 'Sin descripción'
     resultado.push({
       id: envio.id,
       clienteId: envio.cliente_id,

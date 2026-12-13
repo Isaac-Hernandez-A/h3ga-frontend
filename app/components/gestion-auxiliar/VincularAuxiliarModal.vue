@@ -81,7 +81,7 @@ async function enviar() {
   <UModal
     v-model:open="abierto"
     title="Vincular auxiliar"
-    description="Selecciona un auxiliar existente. NO se crea una cuenta nueva."
+    description="Selecciona un auxiliar existente."
     :dismissible="!enviando"
     :close="!enviando"
   >

@@ -230,7 +230,9 @@ export function useGestionAuxiliar() {
 
     const solicitudes: Promise<unknown>[] = [
       api.get<AsignacionAuxiliarGestion[]>('/gestion/auxiliares/asignaciones'),
-      api.get<TareaAuxiliarGestion[]>('/gestion/auxiliares/tareas'),
+      api.get<TareaAuxiliarGestion[]>('/gestion/auxiliares/tareas', esAuxiliar.value && sesion.usuario?.id
+        ? { query: { auxiliar_id: sesion.usuario.id } }
+        : {}),
     ]
     if (esAsesor.value) {
       solicitudes.push(
@@ -527,6 +529,42 @@ export function useGestionAuxiliar() {
       registrarOperacion(e)
     }
   }
+  async function guardarObservaciones(
+  envioId: string,
+  comentario: string
+) {
+  if (!esAsesor.value) {
+    throw new ApiError(
+      403,
+      'Solo el asesor puede guardar observaciones.'
+    )
+  }
+
+  if (espera.bloqueado()) {
+    throw new ApiError(
+      429,
+      'Se alcanzó el límite de solicitudes.'
+    )
+  }
+
+  try {
+    const respuesta = await api.patch<{
+      id: string
+      comentario: string
+    }>(
+      `/gestion/auxiliares/envios/${envioId}/observaciones`,
+      {
+        comentario: comentario.trim(),
+      }
+    )
+
+    return respuesta
+  }
+  catch (e) {
+    espera.registrar(e)
+    throw e
+  }
+}
 
   async function descargarDocumento(versionId: string, nombre: string) {
     if (!UUID.test(versionId)) throw new ApiError(400, 'La versión del documento no es válida.')
@@ -631,5 +669,6 @@ export function useGestionAuxiliar() {
     fasesDeCliente,
     segundosEspera: espera.segundos,
     limiteActivo: espera.bloqueado,
+    guardarObservaciones,
   }
 }

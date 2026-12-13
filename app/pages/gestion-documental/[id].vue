@@ -5,6 +5,17 @@ import { fechaLocalISO, formatearFechaCorta } from '~/utils/fechas'
 import { normalizarTexto } from '~/utils/texto'
 import GestionPerfil from '~/components/gestion-documental/GestionPerfil.vue'
 import { nextTick } from 'vue'
+import {
+  AlertDialogRoot,
+  AlertDialogPortal,
+  AlertDialogOverlay,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from 'reka-ui'
+
 const POR_PAGINA_DOCUMENTOS = 3
 
 definePageMeta({ titulo: 'Gestión Documental' })
@@ -13,6 +24,38 @@ const eliminarAbierto = computed({
   get: () => eliminar.value !== null,
   set: v => { if (!v) eliminar.value = null },
 })
+
+const eliminacionEnvioAbierta = ref(false)
+const envioAEliminar = ref<{ id: string; nombre: string } | null>(null)
+
+function confirmarEliminacionEnvio(row: { id: string; nombre: string }) {
+  envioAEliminar.value = row
+  eliminacionEnvioAbierta.value = true
+}
+
+async function eliminarEnvio() {
+  if (!envioAEliminar.value) return
+
+  try {
+    await api.delete(`/gestion/documental/envios/${envioAEliminar.value.id}`)
+
+    toast.add({
+      title: 'Documento eliminado',
+      description: 'El envío se eliminó correctamente.',
+      color: 'success',
+    })
+
+    eliminacionEnvioAbierta.value = false
+    envioAEliminar.value = null
+    await cargar()
+  } catch (e) {
+    toast.add({
+      title: 'No se pudo eliminar el documento',
+      description: e instanceof Error ? e.message : 'Ocurrió un error al eliminar el documento.',
+      color: 'error',
+    })
+  }
+}
 
 async function eliminarDocumento() {
   const documento = eliminar.value
@@ -46,7 +89,7 @@ async function eliminarDocumento() {
 }
 const route = useRoute()
 const id = computed(() => String(route.params.id ?? ''))
-const { cliente, detalle, institucional, tareasPendientes, etapasCliente, fasesCliente, avanceGlobal, afore, estado, estadoDetalle, estadoInstitucional, estadoTareas, estadoEtapas, error, errorTareas, nombreAsesor, cargar, api, segundosEspera, registrarLimite, limiteActivo, envios, estadoEnvios, errorEnvios } = useGestionDetalle(id)
+const { cliente, detalle, institucional, tareas, tareasPendientes, etapasCliente, fasesCliente, avanceGlobal, afore, estado, estadoDetalle, estadoInstitucional, estadoTareas, estadoEtapas, error, errorTareas, nombreAsesor, cargar, api, segundosEspera, registrarLimite, limiteActivo, envios, estadoEnvios, errorEnvios } = useGestionDetalle(id)
 const busqueda = ref('')
 const filtro = ref('')
 const pagina = ref(1)
@@ -79,6 +122,22 @@ const opcionesTipoDocumento = computed(() =>
 const archivoEdicion = ref<File | null>(null)
 const archivoEdicionInput = ref<HTMLInputElement | null>(null)
 const archivoEdicionError = ref('')
+const faseEdicionId = ref<string>()
+const tareaEdicionId = ref<string>()
+const tipoEdicionId = ref<number>()
+const guardandoEdicion = ref(false)
+const opcionesTareaEdicion = computed(() =>
+  tareas.value
+    .filter(t =>
+      t.etapa_tramite_id === faseEdicionId.value &&
+      t.estatus !== 'validada' &&
+      t.estatus !== 'cancelada'
+    )
+    .map(t => ({
+      label: t.titulo,
+      value: t.id,
+    }))
+)
 
 
 function abrirEdicionEnvio(envio: {
@@ -88,43 +147,163 @@ function abrirEdicionEnvio(envio: {
   versionId: string
   tarea: string
 }) {
+  const actual = envios.value.find(e => e.id === envio.id)
+  if (!actual) return
+  faseEdicionId.value = tareas.value.find(t => t.id === actual.tarea_id)?.etapa_tramite_id ?? undefined
+  tareaEdicionId.value = actual.tarea_id ?? undefined
+  tipoEdicionId.value = actual.tipo_documento_id
   envioEditando.value = { ...envio }
   archivoEdicion.value = null
   archivoEdicionError.value = ''
 }
 
-async function actualizarEnvio() {
-  if (!envioEditando.value || !archivoEdicion.value) return
-  if (limiteActivo()) return
 
-  const formulario = new FormData()
-  formulario.append('archivo', archivoEdicion.value)
+async function actualizarEnvio() {
+  if (
+    !envioEditando.value ||
+    guardandoEdicion.value ||
+    limiteActivo() ||
+    archivoEdicionError.value
+  ) return
+
+  const envioId = envioEditando.value.id
+  const actual = envios.value.find(e => e.id === envioId)
+
+  if (!actual) return
+
+  // Validar la fase seleccionada
+  if (!faseEdicionId.value) {
+    toast.add({
+      title: 'Selecciona una fase',
+      color: 'warning',
+    })
+    return
+  }
+
+  // Validar la tarea seleccionada
+  if (!tareaEdicionId.value) {
+    toast.add({
+      title: 'Selecciona una tarea',
+      color: 'warning',
+    })
+    return
+  }
+
+  // Validar el tipo de documento
+  if (!tipoEdicionId.value) {
+    toast.add({
+      title: 'Selecciona un tipo de documento',
+      color: 'warning',
+    })
+    return
+  }
+
+  const tarea = tareas.value.find(
+    t => t.id === tareaEdicionId.value
+  )
+
+  if (
+    !tarea ||
+    tarea.etapa_tramite_id !== faseEdicionId.value ||
+    tarea.estatus === 'validada' ||
+    tarea.estatus === 'cancelada'
+  ) {
+    toast.add({
+      title: 'La tarea seleccionada no es válida',
+      color: 'warning',
+    })
+    return
+  }
+
+  // Detectar los metadatos modificados
+  const cambios: {
+    tarea_id?: string
+    tipo_documento_id?: number
+  } = {}
+
+  if (tareaEdicionId.value !== actual.tarea_id) {
+    cambios.tarea_id = tareaEdicionId.value
+  }
+
+  if (tipoEdicionId.value !== actual.tipo_documento_id) {
+    cambios.tipo_documento_id = tipoEdicionId.value
+  }
+
+  const metadatosModificados = Object.keys(cambios).length > 0
+  const archivoNuevo = archivoEdicion.value
+
+  // No realizar peticiones si no hay cambios
+  if (!metadatosModificados && !archivoNuevo) {
+    edicionEnvioAbierta.value = false
+    return
+  }
+
+  guardandoEdicion.value = true
+  let metadatosGuardados = false
 
   try {
-    await api.post(
-      `/gestion/documental/envios/${envioEditando.value.id}/versiones`,
-      formulario
-    )
+    // 1. Actualizar los metadatos del envío
+    if (metadatosModificados) {
+      await api.patch(
+        `/gestion/documental/envios/${envioId}`,
+        cambios
+      )
+
+      metadatosGuardados = true
+    }
+
+    // 2. Crear una nueva versión si hay un archivo nuevo
+    if (archivoNuevo) {
+      const formulario = new FormData()
+
+      formulario.append('archivo', archivoNuevo)
+
+      await api.post(
+        `/gestion/documental/envios/${envioId}/versiones`,
+        formulario
+      )
+    }
 
     toast.add({
       title: 'Documento actualizado',
-      description: 'Se agregó una nueva versión del archivo.',
+      description: 'Los cambios se guardaron correctamente.',
       color: 'success',
     })
 
-    edicionEnvioAbierta.value = false
     envioEditando.value = null
     archivoEdicion.value = null
+    archivoEdicionError.value = ''
 
     await cargar()
+
   } catch (e) {
+    const limitado = registrarLimite(e)
+
     toast.add({
-      title: 'No se pudo actualizar el documento',
-      description: e instanceof Error ? e.message : 'Ocurrió un error al subir el archivo.',
+      title: metadatosGuardados
+        ? 'Actualización parcial'
+        : limitado
+          ? 'Se alcanzó el límite de solicitudes'
+          : 'No se pudo actualizar el documento',
+
+      description: metadatosGuardados
+        ? 'Los metadatos se guardaron, pero no se pudo completar la actualización del archivo.'
+        : e instanceof Error
+          ? e.message
+          : 'Ocurrió un error al actualizar el documento.',
+
       color: 'error',
     })
+
+    if (metadatosGuardados) {
+      await cargar()
+    }
+
+  } finally {
+    guardandoEdicion.value = false
   }
 }
+
 
 
 function elegirArchivoEdicion(event: Event) {
@@ -134,6 +313,7 @@ function elegirArchivoEdicion(event: Event) {
   archivoEdicionError.value = ''
 
   if (!seleccionado) return
+  archivoEdicion.value = null
 
   const extensionesPermitidas = ['.pdf', '.docx', '.jpg', '.jpeg', '.png']
   const extension = seleccionado.name
@@ -370,7 +550,7 @@ const filasEnvios = computed(() =>
       tipo: envio.tipo_documento?.nombre || 'No disponible',
       estado: envio.estatus_envio_documento?.nombre || 'Pendiente',
       versionId: version.id,
-      tarea: tareasPendientes.value.find(t => t.id === envio.tarea_id)?.titulo || 'No disponible',
+      tarea: tareas.value.find(t => t.id === envio.tarea_id)?.titulo || 'No disponible',
 
     }]
   }).sort((a, b) =>
@@ -389,7 +569,7 @@ const envioEditando = ref<{
 const edicionEnvioAbierta = computed({
   get: () => envioEditando.value !== null,
   set: (abierto) => {
-    if (!abierto) envioEditando.value = null
+    if (!abierto && !guardandoEdicion.value) envioEditando.value = null
   },
 })
 
@@ -399,6 +579,7 @@ const documentoEnvioVisualizado = ref<{
   nombre: string
   versionId: string
   observaciones: string
+  tarea: string
 } | null>(null)
 
 async function descargarVersion(versionId: string, nombre: string) {
@@ -467,7 +648,8 @@ async function visualizarVersion(versionId: string, nombre: string) {
     documentoEnvioVisualizado.value = {
       nombre: nombreArchivo,
       versionId,
-      observaciones: '',
+      observaciones: envios.value.flatMap(e => e.versiones_documento).find(v => v.id === versionId)?.comentario ?? '',
+      tarea: tareas.value.find(t => t.id === envios.value.find(e => e.versiones_documento.some(v => v.id === versionId))?.tarea_id)?.titulo || 'No disponible',
     }
 
     vistaNombre.value = nombreArchivo
@@ -530,7 +712,16 @@ const columnas = [
   { accessorKey: 'fecha', header: 'Creado el' },
   { accessorKey: 'tipo', header: 'Tipo' },
   { accessorKey: 'estado', header: 'Estado' },
-  { accessorKey: 'acciones', header: 'Acciones' },
+  {
+    accessorKey: 'acciones',
+    header: 'Acciones',
+    meta: {
+      class: {
+        th: 'w-0 whitespace-nowrap',
+        td: 'w-0 whitespace-nowrap',
+      },
+    },
+  }
 ]
 const fasesPorId = computed(() => new Map(fasesCliente.value.map(etapa => [etapa.id, etapa.nombre])))
 const faseTarea = (tarea: { etapa_tramite_id?: string | null }) => tarea.etapa_tramite_id ? fasesPorId.value.get(tarea.etapa_tramite_id) ?? null : null
@@ -718,7 +909,7 @@ onMounted(() => {
   <UTable
     :data="visibles"
     :columns="columnas"
-    :ui="{ root: 'overflow-visible', base: 'w-full table-fixed', th: 'whitespace-normal px-2', td: 'whitespace-normal break-words px-2' }"
+    :ui="{ root: 'overflow-visible', base: 'w-full table-auto', th: 'whitespace-normal px-2 text-center', td: 'whitespace-normal break-words px-2' }"
   >
 
   <template #nombre-cell="{ row }">
@@ -766,7 +957,7 @@ onMounted(() => {
 </template>
 
  <template #acciones-cell="{ row }">
-  <div class="flex flex-nowrap items-center justify-center gap-1">
+  <div class="flex w-full items-center justify-center gap-1 whitespace-nowrap flex-col">
     <UButton
       icon="i-lucide-edit"
       color="neutral"
@@ -782,6 +973,12 @@ onMounted(() => {
       :disabled="segundosEspera > 0"
       @click="descargarVersion(row.original.versionId, row.original.nombre)"
     />
+    <UButton
+  icon="i-lucide-trash-2"
+  color="error"
+  variant="ghost"
+  @click="confirmarEliminacionEnvio(row.original)"
+/>
   </div>
 </template>
 
@@ -854,6 +1051,55 @@ onMounted(() => {
 
       </div>
     </div>
+    <AlertDialogRoot v-model:open="eliminacionEnvioAbierta">
+  <AlertDialogPortal>
+    <AlertDialogOverlay class="fixed inset-0 z-50 bg-black/50" />
+
+    <AlertDialogContent
+      class="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md
+             -translate-x-1/2 -translate-y-1/2 rounded-lg
+             bg-white dark:bg-gray-900 p-6 shadow-xl"
+    >
+      <div class="flex items-center gap-3 mb-4">
+        <UIcon
+          name="i-lucide-triangle-alert"
+          class="size-6 text-error"
+        />
+        <AlertDialogTitle class="text-lg font-semibold">
+          ¿Eliminar documento?
+        </AlertDialogTitle>
+      </div>
+
+      <AlertDialogDescription class="text-sm text-gray-500 mb-6">
+        ¿Estás seguro de que deseas eliminar
+        <strong>{{ envioAEliminar?.nombre }}</strong>?
+        Esta acción puede ser irreversible.
+      </AlertDialogDescription>
+
+      <div class="flex justify-end gap-2">
+        <AlertDialogCancel as-child>
+          <UButton
+            color="neutral"
+            variant="outline"
+            @click="envioAEliminar = null"
+          >
+            Cancelar
+          </UButton>
+        </AlertDialogCancel>
+
+        <AlertDialogAction as-child>
+          <UButton
+            color="error"
+            icon="i-lucide-trash-2"
+            @click="eliminarEnvio"
+          >
+            Sí, eliminar
+          </UButton>
+        </AlertDialogAction>
+      </div>
+    </AlertDialogContent>
+  </AlertDialogPortal>
+</AlertDialogRoot>
     <UModal
   v-model:open="subirAbierto"
   title="Subir documento"
@@ -900,7 +1146,7 @@ onMounted(() => {
         />
       </UFormField>
 
-      <UFormField label="Archivo" required>
+      <UFormField label="Archivo (opcional)">
   <div class="space-y-3">
 
     <!-- Área clicable para seleccionar el archivo -->
@@ -1018,19 +1264,20 @@ onMounted(() => {
 
       <UFormField label="Fase" required>
         <USelect
-          v-model="faseSeleccionadaId"
+          v-model="faseEdicionId"
           :items="opcionesFase"
           placeholder="Selecciona una fase"
           class="w-full"
+          @update:model-value="tareaEdicionId = undefined"
         />
       </UFormField>
 
       <UFormField label="Tarea relacionada" required>
         <USelect
-          v-model="tareaSeleccionadaId"
-          :items="opcionesTarea"
+          v-model="tareaEdicionId"
+          :items="opcionesTareaEdicion"
           placeholder="Selecciona una tarea"
-          :disabled="!faseSeleccionadaId || !opcionesTarea.length"
+          :disabled="!faseEdicionId || !opcionesTareaEdicion.length"
           class="w-full"
         />
       </UFormField>
@@ -1038,7 +1285,7 @@ onMounted(() => {
 
       <UFormField label="Tipo de documento" required>
         <USelect
-          v-model="tipoDocumentoId"
+          v-model="tipoEdicionId"
           :items="opcionesTipoDocumento"
           value-key="value"
           label-key="label"
@@ -1134,6 +1381,7 @@ onMounted(() => {
       <UButton
         color="neutral"
         variant="outline"
+        :disabled="guardandoEdicion"
         @click="edicionEnvioAbierta = false"
       >
         Cancelar
@@ -1141,8 +1389,13 @@ onMounted(() => {
 
       <UButton
         icon="i-lucide-save"
-        :disabled="!archivoEdicion || !!archivoEdicionError || segundosEspera > 0"
-        @click="actualizarEnvio"
+        :loading="guardandoEdicion"
+  :disabled="
+    guardandoEdicion ||
+    !!archivoEdicionError ||
+    segundosEspera > 0
+  "
+  @click="actualizarEnvio"
       >
         Actualizar
       </UButton>
@@ -1176,7 +1429,7 @@ onMounted(() => {
           <p class="text-sm text-neutral-600">
   Tarea relacionada:
   <span class="font-semibold text-profundo-700">
-    {{ tareasDisponibles.find(t => t.id === tareaSeleccionadaId)?.titulo || 'No seleccionada' }}
+    {{ documentoEnvioVisualizado?.tarea || 'No disponible' }}
   </span>
 </p>
 
@@ -1204,7 +1457,7 @@ onMounted(() => {
           <div v-else-if="vista && vistaMime === MIME_DOCX" ref="docxContainer" class="docx-preview-container" />
 
           <!-- PDF -->
-          <iframe v-else-if="vista && vistaMime === 'application/pdf'" :src="vista" :title="vistaNombre" sandbox=""
+          <iframe v-else-if="vista && vistaMime === 'application/pdf'" :src="vista" :title="vistaNombre"
             class="h-[60vh] w-full" />
 
         </div>
