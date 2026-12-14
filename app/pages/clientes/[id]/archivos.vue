@@ -270,7 +270,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
         :eventos="eventos"
       />
 
-      <div class="space-y-5">
+      <div class="min-w-0 space-y-5">
         <div class="rounded-2xl bg-white p-6 shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
