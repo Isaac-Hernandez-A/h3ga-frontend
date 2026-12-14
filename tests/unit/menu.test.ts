@@ -34,7 +34,6 @@ describe('menuPara', () => {
       { etiqueta: 'Clientes', ruta: '/clientes' },
       { etiqueta: 'Agenda y citas', ruta: '/agenda' },
       { etiqueta: 'Centro de avisos', ruta: '/avisos' },
-      { etiqueta: 'Gestión Documental', ruta: '/gestion-documental' },
       { etiqueta: 'Configuración del Sistema', ruta: '/configuracion' },
     ])
     expect(resumen('supervisor')).toEqual([
@@ -53,6 +52,8 @@ describe('menuPara', () => {
     expect(etiquetas('auxiliar')).not.toContain('Usuarios y roles')
     expect(etiquetas('asesor')).not.toContain('Usuarios y roles')
     expect(etiquetas('supervisor')).not.toContain('Biblioteca')
+    // Gestión Documental existe pero está oculta hasta integrarla con el login normal.
+    for (const rol of ROLES) expect(etiquetas(rol)).not.toContain('Gestión Documental')
   })
 
   it('cada entrada del menú es una ruta que el middleware permite a ese rol (menú y permisos no se contradicen)', () => {
@@ -66,7 +67,7 @@ describe('menuPara', () => {
   it('las entradas ocultas por no tener página conservan su ruta y su permiso (solo falta quitar `disponible: false`)', () => {
     const permisos = (rol: Rol) => rutasPermitidas(rol)
     expect(permisos('asesor')).toEqual(expect.arrayContaining(['/pension-final', '/modalidades', '/servicios-complementarios', '/biblioteca']))
-    expect(permisos('auxiliar')).toContain('/biblioteca')
+    expect(permisos('auxiliar')).toEqual(expect.arrayContaining(['/biblioteca', '/gestion-documental']))
     expect(permisos('supervisor')).toContain('/formatos-institucionales')
   })
 
@@ -82,9 +83,9 @@ describe('menuPara', () => {
 
   it('las secciones salen en el orden del wireframe y la configuración va aparte, al final', () => {
     const secciones = (rol: Rol) => [...new Set(menuPara(rol).map(e => e.seccion))]
-    // Las secciones que se quedan sin entradas visibles (Estrategias y servicios, Otros del asesor) no se dibujan.
+    // Las secciones que se quedan sin entradas visibles (Estrategias y servicios, Otros) no se dibujan.
     expect(secciones('asesor')).toEqual(['General', 'Diagnósticos y trámites', 'Sistema'])
-    expect(secciones('auxiliar')).toEqual(['General', 'Otros', 'Sistema'])
+    expect(secciones('auxiliar')).toEqual(['General', 'Sistema'])
     expect(secciones('supervisor')).toEqual(['General', 'Sistema'])
     for (const rol of ROLES) {
       expect(menuPara(rol).at(-1)!.etiqueta).toBe('Configuración del Sistema')

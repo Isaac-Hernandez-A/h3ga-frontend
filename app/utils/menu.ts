@@ -14,8 +14,8 @@ export interface EntradaMenu {
 // Sección de la configuración: el diseño la dibuja abajo, junto a "Cerrar sesión", no en la navegación.
 export const SECCION_SISTEMA = 'Sistema'
 
-// PENDIENTES DE SU PÁGINA (disponible: false): Pensión final, Modalidades, Servicios complementarios,
-// Formatos institucionales y Biblioteca. Quita `disponible: false` de la entrada cuando exista su página.
+// OCULTAS (disponible: false): Pensión final, Modalidades, Servicios complementarios, Formatos institucionales
+// y Biblioteca (sin página) y Gestión Documental (existe, pero falta integrarla con el login normal). Quita `disponible: false` de la entrada cuando exista su página.
 // Todas las entradas posibles, en el orden en que se dibujan. Los iconos son de Lucide (icones.js.org).
 // Un rol ve la entrada solo si permisos.ts le permite la ruta: el menú no puede ofrecer una ruta que el
 // middleware rechazaría, ni dejar fuera una que el rol sí tiene.
@@ -31,7 +31,8 @@ const ENTRADAS: EntradaMenu[] = [
   { etiqueta: 'Servicios complementarios', ruta: '/servicios-complementarios', icono: 'i-lucide-puzzle', seccion: 'Estrategias y servicios', disponible: false },
   { etiqueta: 'Diagnósticos', ruta: '/diagnosticos', icono: 'i-lucide-clipboard-pen-line', seccion: 'Diagnósticos y trámites' },
   { etiqueta: 'Correcciones', ruta: '/correcciones', icono: 'i-lucide-file-cog', seccion: 'Diagnósticos y trámites' },
-  { etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' },
+  // Pendiente: integrar la Gestión con el login normal (hoy solo funciona con el selector de desarrollo).
+  { etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros', disponible: false },
   { etiqueta: 'Formatos institucionales', ruta: '/formatos-institucionales', icono: 'i-lucide-landmark', seccion: 'Otros', disponible: false },
   { etiqueta: 'Biblioteca', ruta: '/biblioteca', icono: 'i-lucide-book-open', seccion: 'Otros', disponible: false },
   { etiqueta: 'Configuración del Sistema', ruta: '/configuracion', icono: 'i-lucide-settings', seccion: SECCION_SISTEMA },
