@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import UsuariosPage from '~/pages/usuarios/index.vue'
 import { useUsuarios } from '~/composables/useUsuarios'
+import { resumenUsuariosRol } from '~/utils/roles'
 import { SESION_API, errorHttp, stubFetch } from './ayudas'
 import { ROLES, USUARIOS } from './usuarios-datos'
 
@@ -113,15 +114,15 @@ describe('Pantalla de usuarios y roles', () => {
     }
   })
 
-  it('muestra por rol cuántos usuarios hay activos del total', async () => {
+  it('muestra por rol, en texto claro, cuántos usuarios hay activos (y cuántos inactivos si hay bajas)', async () => {
     const { wrapper } = await abrirPantalla()
     const tarjetas = wrapper.findAll('[data-tarjeta-rol]')
 
     expect(tarjetas).toHaveLength(3)
     expect(tarjetas[0]!.text()).toContain('Asesor')
-    expect(tarjetas[0]!.text().replace(/\s+/g, ' ')).toContain('2 / 2 activos')
-    expect(tarjetas[1]!.text().replace(/\s+/g, ' ')).toContain('1 / 2 activos')
-    expect(tarjetas[2]!.text().replace(/\s+/g, ' ')).toContain('1 / 1 activos')
+    expect(tarjetas[0]!.text().replace(/\s+/g, ' ')).toContain('2 activos de 2 usuarios')
+    expect(tarjetas[1]!.text().replace(/\s+/g, ' ')).toContain('1 activo, 1 inactivo')
+    expect(tarjetas[2]!.text().replace(/\s+/g, ' ')).toContain('1 activo de 1 usuario')
   })
 
   it('busca por nombre o correo sin distinguir mayúsculas ni acentos, y filtra por rol y por estado', async () => {
@@ -241,5 +242,15 @@ describe('Pantalla de usuarios y roles', () => {
 
     expect(wrapper.find('button[data-accion="reintentar"]').exists()).toBe(true)
     expect(wrapper.text()).not.toMatch(/cargando/i)
+  })
+})
+
+describe('resumenUsuariosRol', () => {
+  it('dice activos de usuarios; con bajas, activos e inactivos', () => {
+    expect(resumenUsuariosRol(3, 3)).toBe('3 activos de 3 usuarios')
+    expect(resumenUsuariosRol(1, 1)).toBe('1 activo de 1 usuario')
+    expect(resumenUsuariosRol(2, 3)).toBe('2 activos, 1 inactivo')
+    expect(resumenUsuariosRol(0, 2)).toBe('0 activos, 2 inactivos')
+    expect(resumenUsuariosRol(0, 0)).toBe('Sin usuarios')
   })
 })

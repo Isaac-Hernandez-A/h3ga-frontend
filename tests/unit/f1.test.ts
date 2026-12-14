@@ -46,6 +46,7 @@ interface Opciones {
   plan?: Registro[]
   periodos?: Registro[]
   pdf409?: boolean
+  avance?: number
 }
 
 const CATALOGOS: Record<string, { id: number, nombre: string }[]> = {
@@ -57,7 +58,8 @@ const CATALOGOS: Record<string, { id: number, nombre: string }[]> = {
 const CLAVES_LISTA = ['objetivos', 'estrategias-recomendadas', 'inconsistencias-generales', 'objetivos-modalidad-10', 'objetivos-modalidad-40', 'recuperacion-gestiones', 'recuperacion-evidencias', 'documentos', 'criterios-modalidad-10', 'criterios-modalidad-40', 'conveniencia-retroactivo', 'situacion-patrimonial/hijos']
 
 function api(opciones: Opciones = {}) {
-  const { rol = 'asesor', pdf409 = false } = opciones
+  const { rol = 'asesor', pdf409 = false, avance } = opciones
+  const etapasRespuesta = avance === undefined ? RESPUESTA_ETAPAS : { ...RESPUESTA_ETAPAS, etapas: RESPUESTA_ETAPAS.etapas.map(e => (e.numero_paso === 1 ? { ...e, avance_porcentaje: avance } : e)) }
   const bd = {
     diagnostico: opciones.diagnostico === undefined ? null : opciones.diagnostico,
     listas: { ...(opciones.listas ?? {}) } as Record<string, Registro[]>,
@@ -71,7 +73,7 @@ function api(opciones: Opciones = {}) {
     if (r === '/ruta/auth/login') return ok({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (r === rutaCliente && method === 'GET') return ok(CLIENTE)
     if (r === rutaCliente && method === 'PATCH') return ok({ ...CLIENTE, ...body })
-    if (r === `${base}/etapas`) return ok(RESPUESTA_ETAPAS)
+    if (r === `${base}/etapas`) return ok(etapasRespuesta)
     if (r === `${base}/documentos`) return ok([])
     if (r === `${base}/historial-laboral`) return ok({ id: 'h1', cliente_id: CLIENTE.id, semanas_issste: 0, salario_promedio: 1562.2, ultimo_patron: 'Cementos del Golfo S.A.B.', vigencia_derechos: 'si', activo: true })
     if (r === '/ruta/usuarios' || r === '/agenda' || r === '/avisos') return ok(r === '/ruta/usuarios' ? USUARIOS_SUPERVISOR : [])
@@ -732,6 +734,34 @@ describe('Diagnóstico Especializado F1 (wizard)', () => {
       expect(aviso.text()).toContain('faltan 2 campos')
       expect(aviso.text()).toContain('¿Cotizó antes del 1 de julio de 1997? (sección 3)')
       expect(aviso.text()).toContain('Justificación (sección 12)')
+    })
+  })
+
+  describe('Descargar PDF directo (avance 100 %)', () => {
+    it('con el avance en 100 % muestra "Descargar PDF" desde cualquier paso y baja el archivo', async () => {
+      const { wrapper, fetchMock } = await abrir(2, { diagnostico: DIAGNOSTICO, avance: 100 })
+      const boton = wrapper.find('button[data-accion="descargar-pdf"]')
+      expect(boton.text()).toBe('Descargar PDF')
+      const guardados: string[] = []
+      URL.createObjectURL = vi.fn(() => 'blob:f1')
+      URL.revokeObjectURL = vi.fn()
+      const clicEnlace = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { guardados.push(this.download) })
+      await clic(wrapper, 'descargar-pdf')
+      expect((fetchMock.raw.mock.calls[0] as Llamada)[0]).toBe(`${D}/pdf`)
+      expect(guardados).toEqual(['F1-cliente.pdf'])
+      clicEnlace.mockRestore()
+    })
+
+    it('con menos de 100 % no se ofrece', async () => {
+      const { wrapper } = await abrir(2, { diagnostico: DIAGNOSTICO }) // la etapa 1 simulada está en 60 %
+      expect(wrapper.find('button[data-accion="descargar-pdf"]').exists()).toBe(false)
+    })
+
+    it('si el backend responde 409 lista los campos que faltan', async () => {
+      const { wrapper, fetchMock } = await abrir(2, { diagnostico: DIAGNOSTICO, avance: 100 })
+      fetchMock.raw.mockImplementation(() => Promise.reject(errorHttp(409, { message: 'El diagnóstico F1 está incompleto: faltan 1 campos.', faltantes: [{ seccion: 'diagnostico', campo: 'justificacion_estrategia', etiqueta: 'Justificación (sección 12)' }] })))
+      await clic(wrapper, 'descargar-pdf')
+      expect(wrapper.find('[data-faltantes]').text()).toContain('Justificación (sección 12)')
     })
   })
 })

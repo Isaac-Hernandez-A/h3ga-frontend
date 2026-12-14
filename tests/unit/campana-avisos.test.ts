@@ -118,13 +118,13 @@ describe('Campana de avisos del encabezado', () => {
     expect(deHoy!.find('[data-vencimiento]').text()).toBe('Vence hoy')
   })
 
-  it('"Atender" marca el aviso con PATCH y lo quita de la campana y del contador', async () => {
-    const { wrapper, fetchMock } = await abrir()
+  it('cada aviso es un enlace a /avisos?aviso=ID y ya no tiene botón "Atender"', async () => {
+    const { wrapper } = await abrir()
     await abrirPanel(wrapper)
-    await wrapper.findAll('[data-aviso-campana]')[1]!.find('button[data-accion="atender-aviso"]').trigger('click')
-    await vi.waitFor(() => expect(titulos(wrapper)).toEqual(['Título 1']))
-    expect((fetchMock.mock.calls as Llamada[]).some(([r, o]) => r === `/avisos/${AVISOS[1]!.id}/atender` && o.method === 'PATCH')).toBe(true)
-    expect(wrapper.find('[data-campana-contador]').text()).toBe('3')
+    expect(wrapper.find('[data-accion="atender-aviso"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toMatch(/\bAtender\b/)
+    const enlaces = wrapper.findAll('[data-aviso-campana] a[data-aviso-enlace]')
+    expect(enlaces.map(e => e.attributes('href'))).toEqual([`/avisos?aviso=${AVISOS[0]!.id}`, `/avisos?aviso=${AVISOS[1]!.id}`])
   })
 
   it('"Ver todos los avisos" lleva al Centro de avisos', async () => {

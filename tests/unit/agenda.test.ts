@@ -145,9 +145,17 @@ describe('Agenda de citas', () => {
     expect(valor('cumplidas')).toBe('1')
   })
 
-  it('"Próximas" lista las citas pendientes o reagendadas de hoy en adelante, de la más cercana a la más lejana', async () => {
+  it('la vista inicial muestra lo próximo (de hoy en adelante), de la más cercana a la más lejana', async () => {
     const { wrapper } = await abrir()
-    expect(motivos(wrapper)).toEqual(['Recibir acta de nacimiento', 'Entregar constancia', 'Firmar solicitud', 'Seguimiento mensual'])
+    expect(motivos(wrapper)).toEqual(['Recibir acta de nacimiento', 'Revisar semanas', 'Entregar constancia', 'Firmar solicitud', 'Seguimiento mensual'])
+    expect((wrapper.find('input[name="desde"]').element as HTMLInputElement).value).toBe(enDiasISO(0))
+  })
+
+  it('ya no hay pestañas Próximas, Pendientes ni Todas', async () => {
+    const { wrapper } = await abrir()
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect(wrapper.find('button[data-pestana]').exists()).toBe(false)
+    expect(wrapper.find('[data-contador-pendientes]').exists()).toBe(false)
   })
 
   it('cada fila muestra cliente, fecha legible, motivo y estatus', async () => {
@@ -156,22 +164,19 @@ describe('Agenda de citas', () => {
     expect(f.find('[data-cliente]').text()).toBe('María Elena Rodríguez Salas')
     expect(f.find('[data-fecha]').text()).toBe('Hoy, 10:00 AM')
     expect(f.find('[data-estatus]').text()).toBe('Pendiente')
-    expect(filas(wrapper)[1]!.find('[data-fecha]').text()).toBe('Mañana, 10:30 AM')
-    expect(filas(wrapper)[2]!.find('[data-estatus]').text()).toBe('Reagendado')
+    expect(filas(wrapper)[2]!.find('[data-fecha]').text()).toBe('Mañana, 10:30 AM')
+    expect(filas(wrapper)[3]!.find('[data-estatus]').text()).toBe('Reagendado')
   })
 
-  it('"Pendientes" muestra todo lo sin resolver (también lo vencido) con su contador, y "Todas" las 7', async () => {
+  it('"Limpiar filtros" deja ver toda la agenda, también lo vencido', async () => {
     const { wrapper } = await abrir()
-    expect(wrapper.find('[data-contador-pendientes]').text()).toBe('4')
-    await clic(wrapper, 'button[data-pestana="pendientes"]')
-    expect(motivos(wrapper)).toEqual(['Llamar al cliente', 'Recibir acta de nacimiento', 'Entregar constancia', 'Seguimiento mensual'])
-    await clic(wrapper, 'button[data-pestana="todas"]')
+    await clic(wrapper, 'button[data-accion="limpiar-filtros"]')
     expect(filas(wrapper)).toHaveLength(7)
+    expect(motivos(wrapper)).toContain('Llamar al cliente')
   })
 
   it('los botones de período filtran por fecha y "Limpiar filtros" los quita', async () => {
     const { wrapper } = await abrir()
-    await clic(wrapper, 'button[data-pestana="todas"]')
     await clic(wrapper, 'button[data-periodo="hoy"]')
     expect(motivos(wrapper)).toEqual(['Recibir acta de nacimiento', 'Revisar semanas'])
     expect(wrapper.find('button[data-periodo="hoy"]').attributes('aria-pressed')).toBe('true')
@@ -183,7 +188,6 @@ describe('Agenda de citas', () => {
 
   it('el rango Desde/Hasta filtra por fecha', async () => {
     const { wrapper } = await abrir()
-    await clic(wrapper, 'button[data-pestana="todas"]')
     await wrapper.find('input[name="desde"]').setValue(enDiasISO(2))
     expect(motivos(wrapper)).toEqual(['Firmar solicitud', 'Seguimiento mensual'])
     await wrapper.find('input[name="hasta"]').setValue(enDiasISO(5))
@@ -192,7 +196,7 @@ describe('Agenda de citas', () => {
 
   it('busca por nombre del cliente sin distinguir acentos', async () => {
     const { wrapper } = await abrir()
-    await clic(wrapper, 'button[data-pestana="todas"]')
+    await clic(wrapper, 'button[data-accion="limpiar-filtros"]')
     await wrapper.find('input[name="buscar"]').setValue('maria')
     expect(motivos(wrapper)).toEqual(['Llamar al cliente', 'Recibir acta de nacimiento'])
   })
@@ -222,7 +226,7 @@ describe('Agenda de citas', () => {
   it('CF-10 el Auxiliar y el Supervisor ven la agenda sin botones de edición', async () => {
     for (const rol of ['auxiliar', 'supervisor'] as Rol[]) {
       const { wrapper } = await abrir(rol)
-      expect(filas(wrapper)).toHaveLength(4)
+      expect(filas(wrapper)).toHaveLength(5)
       expect(wrapper.find('button[data-accion="nueva-cita"]').exists(), rol).toBe(false)
       expect(wrapper.find('[data-accion="cumplir"]').exists(), rol).toBe(false)
       expect(wrapper.find('[data-accion="reagendar"]').exists(), rol).toBe(false)
@@ -290,9 +294,8 @@ describe('Agenda de citas', () => {
       const { wrapper, fetchMock } = await abrir()
       await clic(wrapper, '[data-evento] [data-accion="cumplir"]')
       expect(llamadas(fetchMock, 'PATCH', `/agenda/${ID(1)}`)[0]![1].body).toEqual({ estatus: 'cumplido' })
-      // Ya no es una cita próxima: sale de la pestaña; en "Todas" aparece cumplida.
-      await clic(wrapper, 'button[data-pestana="todas"]')
-      expect(fila(wrapper, 'Recibir acta de nacimiento').find('[data-estatus]').text()).toBe('Cumplido')
+      // Sigue en la vista inicial (hoy en adelante), ahora cumplida.
+        expect(fila(wrapper, 'Recibir acta de nacimiento').find('[data-estatus]').text()).toBe('Cumplido')
     })
 
     it('"Cancelar" pide confirmación y envía PATCH con estatus cancelado', async () => {

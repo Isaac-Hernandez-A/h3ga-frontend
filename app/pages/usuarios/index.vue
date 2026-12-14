@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RolCatalogo, TipoAsesor, Usuario } from '~/types/usuario'
 import { normalizarTexto } from '~/utils/texto'
-import { nombreRolVisible, ROL_ID } from '~/utils/roles'
+import { nombreRolVisible, resumenUsuariosRol, ROL_ID } from '~/utils/roles'
 
 definePageMeta({ titulo: 'Usuarios y roles' })
 
@@ -154,8 +154,11 @@ async function cambiarEstado(usuario: Usuario, activo: boolean) {
             class="inline-block whitespace-nowrap rounded-full px-3 py-0.5 text-sm font-semibold"
             :class="ETIQUETA_ROL[rol.id] ?? 'bg-neutral-100 text-neutral-700'"
           >{{ nombreRolVisible(rol.nombre) }}</span>
-          <p class="whitespace-nowrap text-neutral-500">
-            <span class="text-xl font-semibold text-neutral-900">{{ activos }}</span> / {{ total }} activos
+          <p
+            data-resumen-rol
+            class="text-right text-neutral-600"
+          >
+            {{ resumenUsuariosRol(activos, total) }}
           </p>
         </div>
         <p class="mt-3 text-neutral-700">
