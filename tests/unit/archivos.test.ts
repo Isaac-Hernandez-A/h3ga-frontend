@@ -95,6 +95,33 @@ describe('Archivos del cliente (ver archivos)', () => {
     expect(filas(wrapper).find(f => f.text().includes('Identificación'))!.text()).toContain('Con observaciones')
   })
 
+  it('muestra el folio en la lista de documentos y "—" cuando el documento aún no lo tiene', async () => {
+    const conFolio = DOCUMENTOS.map((d, i) => (i === 0 ? { ...d, numero_referencia: '26-10-001' } : d))
+    const { wrapper } = await abrir('asesor', conFolio)
+
+    expect(wrapper.find('thead').text()).toContain('Folio')
+    expect(filas(wrapper).find(f => f.text().includes('Constancia'))!.find('[data-dato="folio"]').text()).toBe('26-10-001')
+    expect(filas(wrapper).find(f => f.text().includes('Baja del régimen'))!.find('[data-dato="folio"]').text()).toBe('—')
+  })
+
+  it('al revisar un documento con folio lo muestra como texto y no lo envía al guardar', async () => {
+    const conFolio = DOCUMENTOS.map((d, i) => (i === 0 ? { ...d, numero_referencia: '26-10-001' } : d))
+    const { wrapper, fetchMock } = await abrir('auxiliar', conFolio)
+    await filas(wrapper).find(f => f.text().includes('Constancia'))!.find('button[data-accion="revisar"]').trigger('click')
+    await vi.waitFor(() => expect(enDocumento('[data-dato="numero-referencia"]')).not.toBeNull())
+
+    expect(enDocumento('[data-dato="numero-referencia"]')!.textContent).toBe('26-10-001')
+    expect(enDocumento('input[name="numero_referencia"]')).toBeNull()
+    const area = enDocumento('textarea[name="observaciones"]') as HTMLTextAreaElement
+    area.value = 'Revisado'
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+    enDocumento('button[data-accion="guardar-revision"]')!.click()
+    await flushPromises()
+    const patch = (fetchMock.mock.calls as Llamada[]).find(([, o]) => o.method === 'PATCH')!
+    expect(patch[1].body).toEqual({ observaciones: 'Revisado' })
+  })
+
   it('busca por nombre de archivo, filtra por tipo y por rango de fechas, y limpia los filtros', async () => {
     const { wrapper } = await abrir()
 
@@ -200,10 +227,15 @@ describe('Archivos del cliente (ver archivos)', () => {
       expect(subidas(fetchMock)).toHaveLength(0)
     })
 
-    it('envía multipart a POST /clientes/{id}/documentos con tipo, archivo, referencia y observaciones, y agrega el documento a la tabla', async () => {
+    it('no ofrece el campo de número de referencia: el folio lo genera el backend', async () => {
+      await abrirModal()
+      expect(enDocumento('input[name="numero_referencia"]')).toBeNull()
+      expect(document.body.textContent).not.toMatch(/número de referencia/i)
+    })
+
+    it('envía multipart a POST /clientes/{id}/documentos con tipo, archivo y observaciones, sin numero_referencia, y agrega el documento a la tabla', async () => {
       const { wrapper, fetchMock, poner, elegirArchivo, confirmar } = await abrirModal()
       await poner('select[name="tipo_documento_id"]', '3')
-      await poner('input[name="numero_referencia"]', 'REF-123')
       await poner('textarea[name="observaciones"]', 'Frente y vuelta')
       await elegirArchivo(new File(['%PDF-1.4'], 'Nuevo archivo.pdf', { type: 'application/pdf' }))
 
@@ -214,7 +246,7 @@ describe('Archivos del cliente (ver archivos)', () => {
       expect(opciones.body).toBeInstanceOf(FormData)
       const datos = opciones.body as FormData
       expect(datos.get('tipo_documento_id')).toBe('3')
-      expect(datos.get('numero_referencia')).toBe('REF-123')
+      expect(datos.has('numero_referencia')).toBe(false)
       expect(datos.get('observaciones')).toBe('Frente y vuelta')
       expect((datos.get('archivo') as File).name).toBe('Nuevo archivo.pdf')
       expect(opciones.headers!['Content-Type']).toBeUndefined()
@@ -351,12 +383,17 @@ describe('Archivos del cliente (ver archivos)', () => {
       await vi.waitFor(() => expect(filas(wrapper).find(f => f.text().includes('Constancia'))!.text()).toContain('Falta la hoja 2'))
     })
 
-    it('puede capturar el número de referencia y las observaciones sin cambiar el estatus', async () => {
+    it('puede capturar las observaciones sin cambiar el estatus y no envía numero_referencia', async () => {
       const { poner, guardar, revisiones } = await abrirRevision()
-      await poner('input[name="numero_referencia"]', 'FOL-2026-0457')
       await poner('textarea[name="observaciones"]', 'Folio confirmado')
       await guardar()
-      expect(revisiones()[0]![1].body).toEqual({ numero_referencia: 'FOL-2026-0457', observaciones: 'Folio confirmado' })
+      expect(revisiones()[0]![1].body).toEqual({ observaciones: 'Folio confirmado' })
+    })
+
+    it('muestra el número de referencia como dato de solo lectura, sin input editable', async () => {
+      await abrirRevision()
+      expect(enDocumento('input[name="numero_referencia"]')).toBeNull()
+      expect(enDocumento('[data-dato="numero-referencia"]')!.textContent).toBe('Sin folio')
     })
 
     it('un error del servidor se muestra en la ventana y no la cierra', async () => {
