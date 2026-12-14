@@ -108,11 +108,11 @@ async function verArchivo(documento: DocumentoCliente) {
   }
 }
 
-// Revisar un documento (Auxiliar y Supervisor): estatus, observaciones y número de referencia.
+// Revisar un documento (Auxiliar y Supervisor): estatus y observaciones (el folio es de solo lectura).
 const puedeRevisar = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'documentos.revisar') : false))
 const revisando = ref<DocumentoCliente | null>(null)
 const revisionAbierta = computed({ get: () => revisando.value !== null, set: (v) => { if (!v) revisando.value = null } })
-const revision = reactive({ estatus: 'por_confirmar', observaciones: '', numero_referencia: '' })
+const revision = reactive({ estatus: 'por_confirmar', observaciones: '' })
 const errorRevision = ref<string | null>(null)
 const errorObservaciones = ref<string | null>(null)
 const guardandoRevision = ref(false)
@@ -120,7 +120,6 @@ const guardandoRevision = ref(false)
 function abrirRevision(d: DocumentoCliente) {
   revision.estatus = d.estatus
   revision.observaciones = d.observaciones ?? ''
-  revision.numero_referencia = d.numero_referencia ?? ''
   errorRevision.value = null
   errorObservaciones.value = null
   revisando.value = d
@@ -132,7 +131,6 @@ const cambiosRevision = computed(() => {
   if (!d) return c
   if (revision.estatus !== d.estatus) c.estatus = revision.estatus
   if (revision.observaciones.trim() !== (d.observaciones ?? '')) c.observaciones = revision.observaciones.trim()
-  if (revision.numero_referencia.trim() !== (d.numero_referencia ?? '')) c.numero_referencia = revision.numero_referencia.trim()
   return c
 })
 
@@ -407,6 +405,9 @@ async function alSubirse(nuevo: DocumentoCliente) {
                     Nombre
                   </th>
                   <th class="px-4 py-3 font-medium">
+                    Folio
+                  </th>
+                  <th class="px-4 py-3 font-medium">
                     Creado el
                   </th>
                   <th class="px-4 py-3 font-medium">
@@ -441,6 +442,12 @@ async function alSubirse(nuevo: DocumentoCliente) {
                         <span class="break-words">{{ documento.nombre_archivo_original }}</span>
                       </button>
                     </span>
+                  </td>
+                  <td
+                    data-dato="folio"
+                    class="whitespace-nowrap px-4 py-3 text-sm text-neutral-700"
+                  >
+                    {{ documento.numero_referencia || '—' }}
                   </td>
                   <td class="whitespace-nowrap px-4 py-3 text-sm text-neutral-700">
                     {{ formatearFechaCorta(fechaLocalISO(documento.fecha_carga)) }}
@@ -661,15 +668,13 @@ async function alSubirse(nuevo: DocumentoCliente) {
               class="block text-sm font-normal text-red-700"
             >{{ errorObservaciones }}</span>
           </label>
-          <label class="block text-sm font-semibold text-profundo-700">
+          <p class="text-sm font-semibold text-profundo-700">
             Número de referencia
-            <input
-              v-model="revision.numero_referencia"
-              name="numero_referencia"
-              autocomplete="off"
-              class="mt-1 w-full rounded-lg border border-marca-200 px-3 py-2 text-base font-normal"
-            >
-          </label>
+            <span
+              data-dato="numero-referencia"
+              class="mt-1 block text-base font-normal text-neutral-900"
+            >{{ revisando.numero_referencia || 'Sin folio' }}</span>
+          </p>
           <p
             v-if="errorRevision"
             role="alert"

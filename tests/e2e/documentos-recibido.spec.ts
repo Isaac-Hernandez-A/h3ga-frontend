@@ -37,6 +37,8 @@ interface Simulacion {
   documentos: ReturnType<typeof documento>[]
   recibido?: (id: string) => { status: number, cuerpo: unknown }
   llamadas: string[]
+  cuerposSubida?: string[]
+  cuerposRevision?: string[]
 }
 
 async function simular(page: Page, sim: Simulacion) {
@@ -54,6 +56,15 @@ async function simular(page: Page, sim: Simulacion) {
     if (ruta === `/ruta/clientes/${CLIENTE_ID}`) return json(CLIENTE)
     if (ruta === `/clientes/${CLIENTE_ID}/etapas`) return json({ avance_global: 10, etapas: [] })
     if (ruta === `/clientes/${CLIENTE_ID}/documentos` && metodo === 'GET') return json(sim.documentos)
+    if (ruta === `/clientes/${CLIENTE_ID}/documentos` && metodo === 'POST') {
+      sim.cuerposSubida?.push(peticion.postDataBuffer()?.toString('latin1') ?? '')
+      return json({ ...documento(9, 3, 'Nuevo.pdf', 'por_confirmar'), numero_referencia: '26-12-001' }, 201)
+    }
+    const revisa = ruta.match(new RegExp(`^/clientes/${CLIENTE_ID}/documentos/([^/]+)$`))
+    if (revisa && metodo === 'PATCH') {
+      sim.cuerposRevision?.push(peticion.postData() ?? '')
+      return json({ ...sim.documentos.find(d => d.id === revisa[1])!, estatus: 'si' })
+    }
     const marca = ruta.match(new RegExp(`^/clientes/${CLIENTE_ID}/documentos/([^/]+)/recibido$`))
     if (marca && metodo === 'PATCH') {
       const resultado = sim.recibido?.(marca[1]!)
@@ -123,5 +134,40 @@ test.describe('Tanda 3a (backend simulado)', () => {
     await boton.click()
     await expect(page.locator('[data-error-recibido]')).toContainText('asesor dueño')
     await expect(page.locator('tbody tr', { hasText: 'Acta ficticia.pdf' })).toContainText('Por confirmar')
+  })
+
+  test('Añadir documento no pide ni envía número de referencia, y la lista muestra el folio que devuelve el backend', async ({ page }) => {
+    const sim: Simulacion = { documentos: [documento(1, 1, 'Acta ficticia.pdf', 'por_confirmar')], llamadas: [], cuerposSubida: [] }
+    await simular(page, sim)
+    await entrarComoAsesor(page)
+    await page.goto(`/clientes/${CLIENTE_ID}/archivos`)
+
+    await page.locator('[data-accion="anadir"]').click()
+    await expect(page.locator('input[name="numero_referencia"]')).toHaveCount(0)
+    await page.locator('select[name="tipo_documento_id"]').selectOption('3')
+    await page.locator('input[name="archivo"]').setInputFiles({ name: 'Nuevo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+    await page.locator('[data-accion="confirmar-subir"]').click()
+
+    await expect(page.locator('tbody tr', { hasText: 'Nuevo.pdf' }).locator('[data-dato="folio"]')).toHaveText('26-12-001')
+    expect(sim.cuerposSubida).toHaveLength(1)
+    expect(sim.cuerposSubida![0]).not.toContain('numero_referencia')
+    expect(sim.cuerposSubida![0]).toContain('tipo_documento_id')
+  })
+
+  test('Revisar documento muestra el folio como texto, no se puede editar y no se envía al guardar', async ({ page }) => {
+    const doc = { ...documento(1, 1, 'Acta ficticia.pdf', 'por_confirmar'), numero_referencia: '26-10-001' }
+    const sim: Simulacion = { documentos: [doc], llamadas: [], cuerposRevision: [] }
+    await simular(page, sim)
+    await entrarComoAsesor(page)
+    await page.goto(`/clientes/${CLIENTE_ID}/archivos`)
+
+    await expect(page.locator('tbody tr', { hasText: 'Acta ficticia.pdf' }).locator('[data-dato="folio"]')).toHaveText('26-10-001')
+    await page.locator('[data-accion="revisar"]').first().click()
+    await expect(page.locator('[data-dato="numero-referencia"]')).toHaveText('26-10-001')
+    await expect(page.locator('input[name="numero_referencia"]')).toHaveCount(0)
+    await page.locator('input[name="estatus"][value="si"]').check()
+    await page.locator('[data-accion="guardar-revision"]').click()
+    await expect.poll(() => sim.cuerposRevision!.length).toBe(1)
+    expect(JSON.parse(sim.cuerposRevision![0]!)).toEqual({ estatus: 'si' })
   })
 })
