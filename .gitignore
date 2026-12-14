@@ -24,3 +24,5 @@ test-results
 
 # Material de la Memoria/Actividad 5 (no se versiona)
 docs/capturas/Claude outputs/
+
+middleware/auth.global.ts

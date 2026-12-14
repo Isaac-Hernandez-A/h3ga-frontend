@@ -18,19 +18,15 @@ const etiquetas = (rol: Rol) => menuPara(rol).map(e => e.etiqueta)
 const resumen = (rol: Rol) => menuPara(rol).map(({ etiqueta, ruta }) => ({ etiqueta, ruta }))
 
 describe('menuPara', () => {
-  it('CF-07 devuelve solo las entradas de cada rol (las de la especificación y las de los wireframes)', () => {
+  it('CF-07 devuelve solo las entradas de cada rol que ya tienen página (las pendientes de construir se ocultan)', () => {
     expect(resumen('asesor')).toEqual([
       { etiqueta: 'Inicio', ruta: '/' },
       { etiqueta: 'Clientes', ruta: '/clientes' },
       { etiqueta: 'Agenda y citas', ruta: '/agenda' },
       { etiqueta: 'Centro de avisos', ruta: '/avisos' },
       { etiqueta: 'Reportes', ruta: '/reportes' },
-      { etiqueta: 'Pensión final', ruta: '/pension-final' },
-      { etiqueta: 'Modalidades', ruta: '/modalidades' },
-      { etiqueta: 'Servicios complementarios', ruta: '/servicios-complementarios' },
       { etiqueta: 'Diagnósticos', ruta: '/diagnosticos' },
       { etiqueta: 'Correcciones', ruta: '/correcciones' },
-      { etiqueta: 'Biblioteca', ruta: '/biblioteca' },
       { etiqueta: 'Configuración del Sistema', ruta: '/configuracion' },
     ])
     expect(resumen('auxiliar')).toEqual([
@@ -39,7 +35,6 @@ describe('menuPara', () => {
       { etiqueta: 'Agenda y citas', ruta: '/agenda' },
       { etiqueta: 'Centro de avisos', ruta: '/avisos' },
       { etiqueta: 'Gestión Documental', ruta: '/gestion-documental' },
-      { etiqueta: 'Biblioteca', ruta: '/biblioteca' },
       { etiqueta: 'Configuración del Sistema', ruta: '/configuracion' },
     ])
     expect(resumen('supervisor')).toEqual([
@@ -49,7 +44,6 @@ describe('menuPara', () => {
       { etiqueta: 'Centro de avisos', ruta: '/avisos' },
       { etiqueta: 'Reportes', ruta: '/reportes' },
       { etiqueta: 'Usuarios y roles', ruta: '/usuarios' },
-      { etiqueta: 'Formatos institucionales', ruta: '/formatos-institucionales' },
       { etiqueta: 'Configuración del Sistema', ruta: '/configuracion' },
     ])
   })
@@ -64,15 +58,34 @@ describe('menuPara', () => {
   it('cada entrada del menú es una ruta que el middleware permite a ese rol (menú y permisos no se contradicen)', () => {
     for (const rol of ROLES) {
       const permitidas = rutasPermitidas(rol)
-      expect(menuPara(rol).map(e => e.ruta).sort(), rol).toEqual([...permitidas].sort())
+      // Las entradas con `disponible: false` (sin página todavía) se ocultan, pero su permiso sigue en permisos.ts.
+      for (const ruta of menuPara(rol).map(e => e.ruta)) expect(permitidas, `${rol} ${ruta}`).toContain(ruta)
+    }
+  })
+
+  it('las entradas ocultas por no tener página conservan su ruta y su permiso (solo falta quitar `disponible: false`)', () => {
+    const permisos = (rol: Rol) => rutasPermitidas(rol)
+    expect(permisos('asesor')).toEqual(expect.arrayContaining(['/pension-final', '/modalidades', '/servicios-complementarios', '/biblioteca']))
+    expect(permisos('auxiliar')).toContain('/biblioteca')
+    expect(permisos('supervisor')).toContain('/formatos-institucionales')
+  })
+
+  it('ninguna entrada visible del menú lleva a una ruta sin página (asesor, auxiliar y supervisor/administrador)', () => {
+    // Rutas reales: una por cada archivo de app/pages (index.vue → carpeta; [id] → dinámica).
+    const archivos = Object.keys(import.meta.glob('../../app/pages/**/*.vue'))
+    const rutasConPagina = new Set(archivos.map(a => '/' + a.replace('../../app/pages/', '').replace(/\.vue$/, '').replace(/(^|\/)index$/, '').replace(/\/$/, '')).map(r => r === '/' ? '/' : r))
+    for (const rol of ROLES) {
+      const sinPagina = menuPara(rol).filter(e => !rutasConPagina.has(e.ruta)).map(e => `${e.etiqueta} (${e.ruta})`)
+      expect(sinPagina, `entradas de ${rol} sin página`).toEqual([])
     }
   })
 
   it('las secciones salen en el orden del wireframe y la configuración va aparte, al final', () => {
     const secciones = (rol: Rol) => [...new Set(menuPara(rol).map(e => e.seccion))]
-    expect(secciones('asesor')).toEqual(['General', 'Estrategias y servicios', 'Diagnósticos y trámites', 'Otros', 'Sistema'])
+    // Las secciones que se quedan sin entradas visibles (Estrategias y servicios, Otros del asesor) no se dibujan.
+    expect(secciones('asesor')).toEqual(['General', 'Diagnósticos y trámites', 'Sistema'])
     expect(secciones('auxiliar')).toEqual(['General', 'Otros', 'Sistema'])
-    expect(secciones('supervisor')).toEqual(['General', 'Otros', 'Sistema'])
+    expect(secciones('supervisor')).toEqual(['General', 'Sistema'])
     for (const rol of ROLES) {
       expect(menuPara(rol).at(-1)!.etiqueta).toBe('Configuración del Sistema')
     }
@@ -135,7 +148,7 @@ describe('Diseño con menú lateral', () => {
     const { wrapper } = await abrirComo('asesor')
     const titulos = wrapper.findAll('nav [data-seccion]').map(t => t.text())
 
-    expect(titulos).toEqual(['General', 'Estrategias y servicios', 'Diagnósticos y trámites', 'Otros'])
+    expect(titulos).toEqual(['General', 'Diagnósticos y trámites'])
   })
 
   it('muestra el contador de avisos pendientes junto a Centro de avisos', async () => {
