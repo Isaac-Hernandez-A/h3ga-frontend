@@ -90,6 +90,7 @@ export interface TareaGestion {
 
 export interface EnvioGestion {
   id: string
+  tarea_id: string | null
   titulo: string
   tipo_documento_id: number
   actualizado_en: string
@@ -109,5 +110,6 @@ export interface EnvioGestion {
     nombre_archivo_original: string | null
     mime_type: string | null
     fecha_carga: string
+    comentario?: string | null
   }[]
 }

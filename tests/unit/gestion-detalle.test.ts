@@ -214,7 +214,7 @@ describe('Detalle de Gestión Documental', () => {
     await vi.waitFor(() => expect(w.text()).toContain('Revisar'))
     expect(w.text()).not.toContain('Tarea ajena')
     expect(w.text()).toContain('El expediente no tiene documentos')
-    expect(mocks.get).toHaveBeenCalledWith('/gestion/auxiliares/tareas', { query: { cliente_id: id } })
+    expect(mocks.get).toHaveBeenCalledWith('/gestion/auxiliares/tareas', { query: { cliente_id: id, auxiliar_id: 'aux' } })
     expect(mocks.get).toHaveBeenCalledWith(`/ruta/clientes/${id}`)
     expect(w.text()).toContain('12345678901')
     expect(w.text()).toContain('Mejorar el monto de pensión')

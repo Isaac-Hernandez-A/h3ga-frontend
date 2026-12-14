@@ -52,11 +52,6 @@ const fecha = (valor: string | null | undefined) =>
 
 const SIN_INFORMACION = 'Sin información'
 const CARGANDO = 'Cargando…'
-const VALIDACION: Record<string, string> = {
-  si: 'Sí',
-  no: 'No',
-  requiere_validar: 'Requiere validar',
-}
 
 // Las fechas civiles llegan a medianoche UTC: se valida el día antes de mostrarlo para no inventar fechas.
 function fechaInstitucional(valor: string | null | undefined): string {
@@ -76,12 +71,6 @@ function textoInstitucional(valor: string | null | undefined): string {
   if (props.estadoInstitucional === 'pending') return CARGANDO
   const texto = valor?.trim()
   return texto ? texto : SIN_INFORMACION
-}
-
-function validacionInstitucional(valor: string | null | undefined): string {
-  if (props.estadoInstitucional === 'pending') return CARGANDO
-  if (!valor) return SIN_INFORMACION
-  return VALIDACION[valor] ?? valor
 }
 
 function semanasInstitucionales(valor: number | null | undefined): string {
@@ -135,7 +124,7 @@ async function copiar(valor: string | null | undefined) {
         {{ nombre }}
       </h3>
 
-      <div class="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 text-sm text-profundo-700">
+      <div class="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm text-profundo-700">
         <div class="min-w-0 space-y-2">
        
 
@@ -206,7 +195,7 @@ async function copiar(valor: string | null | undefined) {
         <div class="text-center">
           <UIcon
             name="i-lucide-circle-user-round"
-            class="size-24 text-profundo-500"
+            class="size-32 text-profundo-500"
           />
 
           <p v-if="detalle?.fecha_nacimiento" class="font-semibold">

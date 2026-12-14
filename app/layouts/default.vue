@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { menuPara, SECCION_SISTEMA, type EntradaMenu } from '~/utils/menu'
-import { puedeVerGestionDocumental } from '~/utils/permisos-gestion'
+import { puedeVerGestionDocumental, puedeVerGestionAuxiliar } from '~/utils/permisos-gestion'
 import { useBackendActivoStore } from '~/stores/backend-activo'
 import { useGestionSessionStore } from '~/stores/gestion-session'
 import { esEntornoDesarrollo } from '~/utils/entorno-desarrollo'
@@ -28,7 +28,10 @@ onMounted(() => {
 })
 
 const entradas = computed(() => usandoGestion.value
-  ? (puedeVerGestionDocumental(gestion.rol) ? [{ etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' }] : [])
+  ? [
+      ...(puedeVerGestionDocumental(gestion.rol) ? [{ etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' }] : []),
+      ...(puedeVerGestionAuxiliar(gestion.rol) ? [{ etiqueta: 'Gestión Auxiliar', ruta: '/gestion-auxiliar', icono: 'i-lucide-users-round', seccion: 'Otros' }] : []),
+    ]
   : (sesion.usuario ? menuPara(sesion.usuario.rol) : []))
 const ajustes = computed(() => entradas.value.find(e => e.seccion === SECCION_SISTEMA))
 

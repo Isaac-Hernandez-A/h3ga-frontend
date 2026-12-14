@@ -153,8 +153,14 @@ const errorEnvios = ref<number | null>(null)
         asesorAsignado.value = asesor ? [asesor.nombre, asesor.apellido_paterno, asesor.apellido_materno].filter(Boolean).join(' ') : null
       }).catch((e: unknown) => { if (turno === secuencia) espera.registrar(e) })
       : Promise.resolve()
-    // Asesor: tareas que él asignó (alcance del backend por asignado_por). Auxiliar: sus propias tareas.
-    const pendientes = api.get<TareaGestion[]>('/gestion/auxiliares/tareas', { query: { cliente_id: clienteId } }).then((v) => {
+    // El cliente limita ambos roles; el auxiliar envía también su propio ID para solicitar solo
+    // sus tareas dentro de ese cliente. El filtrado local se conserva como defensa de pertenencia.
+    const consultaTareas: Record<string, string> = { cliente_id: clienteId }
+    if (esAuxiliar.value && sesion.usuario?.id) consultaTareas.auxiliar_id = sesion.usuario.id
+    const consulta = esAuxiliar.value && !sesion.usuario?.id
+      ? Promise.reject(new ApiError(403, 'No se pudo identificar al auxiliar para consultar sus tareas.'))
+      : api.get<TareaGestion[]>('/gestion/auxiliares/tareas', { query: consultaTareas })
+    const pendientes = consulta.then((v) => {
       if (!Array.isArray(v)) throw new Error('Respuesta de tareas inválida')
       if (turno === secuencia) {
         tareas.value = v.filter(t => t.cliente_id === clienteId && (!esAuxiliar.value || t.auxiliar_id === sesion.usuario?.id))
