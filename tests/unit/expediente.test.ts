@@ -264,8 +264,8 @@ describe('Expediente del cliente (ver detalles)', () => {
     }
   })
 
-  it('la sección "Auxiliares autorizados" la ven el Asesor y el Supervisor, pero no el Auxiliar (que no puede leer esa lista)', async () => {
-    for (const [rol, esperado] of [['asesor', true], ['supervisor', true], ['auxiliar', false]] as const) {
+  it('la sección "Auxiliares autorizados" está oculta para el Asesor (temporal); el Supervisor la ve y el Auxiliar no (no puede leer esa lista)', async () => {
+    for (const [rol, esperado] of [['asesor', false], ['supervisor', true], ['auxiliar', false]] as const) {
       const { wrapper, fetchMock } = await abrir({ rol })
       expect(wrapper.find('[data-auxiliares]').exists(), rol).toBe(esperado)
       expect(rutas(fetchMock).includes(`/clientes/${CLIENTE.id}/auxiliares`), rol).toBe(esperado)

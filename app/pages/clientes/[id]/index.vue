@@ -6,7 +6,10 @@ definePageMeta({ titulo: 'Expediente del cliente' })
 const id = String(useRoute().params.id)
 const expediente = useExpediente(id)
 const sesion = useSessionStore()
-const verAuxiliares = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'auxiliares.ver') : false))
+// Temporal: la sección "Auxiliares autorizados" está oculta para el Asesor mientras no exista el módulo que da de alta
+// y asigna auxiliares (el componente, el composable y el backend siguen intactos). Para volver a mostrarla basta quitar
+// la condición `rol !== 'asesor'`.
+const verAuxiliares = computed(() => (sesion.usuario ? sesion.usuario.rol !== 'asesor' && puede(sesion.usuario.rol, 'auxiliares.ver') : false))
 const verF0 = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'f0.ver') : false))
 const { cliente, etapas, estatus, catalogos, usuarios, eventos, avisos, documentos, cargando, estado, asesorNombre, cargar, recargarEtapas } = expediente
 </script>
