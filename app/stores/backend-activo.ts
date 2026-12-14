@@ -6,7 +6,7 @@ const CLAVE = 'h3ga.backend-activo'
 
 export const useBackendActivoStore = defineStore('backend-activo', () => {
   function leer(): Backend {
-    if (!esEntornoDesarrollo()) return 'original'
+    if (!esEntornoDesarrollo() && !useRuntimeConfig().public.gestionApiBase) return 'original'
     try {
       const valor = sessionStorage.getItem(CLAVE)
       return valor === 'gestion' || valor === 'ninguno' ? valor : 'original'
@@ -15,7 +15,7 @@ export const useBackendActivoStore = defineStore('backend-activo', () => {
   }
   const activo = ref<Backend>(leer())
   function seleccionar(valor: Backend) {
-    activo.value = esEntornoDesarrollo() ? valor : 'original'
+    activo.value = esEntornoDesarrollo() || !!useRuntimeConfig().public.gestionApiBase ? valor : 'original'
     try { sessionStorage.setItem(CLAVE, activo.value) }
     catch { /* La selección permanece en memoria. */ }
   }

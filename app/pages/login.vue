@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FormError } from '@nuxt/ui'
 import { ApiError } from '~/utils/api-error'
-import { puedeVerGestionDocumental } from '~/utils/permisos-gestion'
+import { puedeEntrarGestion, rutaInicioGestion } from '~/utils/permisos-gestion'
 import { useBackendActivoStore } from '~/stores/backend-activo'
 import { useGestionSessionStore } from '~/stores/gestion-session'
 import { esEntornoDesarrollo } from '~/utils/entorno-desarrollo'
@@ -13,6 +13,7 @@ const inputBase = 'rounded-none border-b-2 border-neutral-500 px-1 !text-black c
 
 const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.'
 const esDesarrollo = esEntornoDesarrollo()
+const gestionDisponible = esDesarrollo || !!useRuntimeConfig().public.gestionApiBase
 
 const sesion = useSessionStore()
 const gestion = useGestionSessionStore()
@@ -43,15 +44,15 @@ async function entrar() {
   errorGeneral.value = null
   enviando.value = true
   try {
-    if (esDesarrollo && servidor.value === 'gestion') {
+    if (gestionDisponible && servidor.value === 'gestion') {
       await gestion.iniciarSesion(estado.correo.trim(), estado.contrasena)
-      if (!gestion.verificarVigencia() || !puedeVerGestionDocumental(gestion.rol)) {
+      if (!gestion.verificarVigencia() || !puedeEntrarGestion(gestion.rol)) {
         gestion.cerrarSesion()
         errorGeneral.value = 'Tu rol de Gestión no tiene acceso a esta pantalla.'
         return
       }
       backendActivo.seleccionar('gestion')
-      await navigateTo('/gestion-documental')
+      await navigateTo(rutaInicioGestion(gestion.rol))
     }
     else {
       await sesion.iniciarSesion(estado.correo.trim(), estado.contrasena)
@@ -63,7 +64,7 @@ async function entrar() {
     // 401 siempre muestra el mismo mensaje (correo inexistente, contraseña incorrecta o usuario inactivo).
     if (error instanceof ApiError && error.status === 401) errorGeneral.value = MENSAJE_CREDENCIALES
     // Sin conexión: useApi ya mostró el aviso.
-    else if (esDesarrollo && servidor.value === 'gestion' && error instanceof ApiError && error.status === 0) errorGeneral.value = error.message
+    else if (gestionDisponible && servidor.value === 'gestion' && error instanceof ApiError && error.status === 0) errorGeneral.value = error.message
     else if (!(error instanceof ApiError && error.status === 0)) errorGeneral.value = 'No se pudo iniciar sesión. Inténtalo de nuevo.'
   }
   finally {
@@ -104,7 +105,7 @@ async function entrar() {
       class="mt-8 space-y-6 [@media(max-height:820px)]:mt-5 [@media(max-height:820px)]:space-y-4 [@media(max-height:620px)]:mt-3 [@media(max-height:620px)]:space-y-2"
       @submit="entrar"
     >
-      <label v-if="esDesarrollo" class="block text-sm font-medium text-neutral-700">
+      <label v-if="gestionDisponible" class="block text-sm font-medium text-neutral-700">
         Servidor
         <select v-model="servidor" name="servidor" :disabled="enviando" class="mt-1 w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-neutral-900 focus-visible:outline-2 focus-visible:outline-marca-600 disabled:opacity-50">
           <option value="original">Backend original</option>

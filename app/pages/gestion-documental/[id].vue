@@ -139,6 +139,21 @@ const opcionesTareaEdicion = computed(() =>
     }))
 )
 
+function puedeEditarEnvio(envioId: string): boolean {
+  const envio = envios.value.find(e => e.id === envioId)
+
+  if (!envio) return false
+
+  const estado = envio.estatus_envio_documento?.nombre
+    ?.trim()
+    .toLocaleLowerCase('es') ?? ''
+
+  return (
+    !envio.estatus_envio_documento?.es_final &&
+    estado !== 'cancelado' &&
+    estado !== 'validado'
+  )
+}
 
 function abrirEdicionEnvio(envio: {
   id: string
@@ -148,7 +163,9 @@ function abrirEdicionEnvio(envio: {
   tarea: string
 }) {
   const actual = envios.value.find(e => e.id === envio.id)
-  if (!actual) return
+
+if (!actual || !puedeEditarEnvio(envio.id)) return
+
   faseEdicionId.value = tareas.value.find(t => t.id === actual.tarea_id)?.etapa_tramite_id ?? undefined
   tareaEdicionId.value = actual.tarea_id ?? undefined
   tipoEdicionId.value = actual.tipo_documento_id
@@ -167,9 +184,18 @@ async function actualizarEnvio() {
   ) return
 
   const envioId = envioEditando.value.id
-  const actual = envios.value.find(e => e.id === envioId)
+const actual = envios.value.find(e => e.id === envioId)
 
-  if (!actual) return
+if (!actual) return
+
+if (!puedeEditarEnvio(envioId)) {
+  toast.add({
+    title: 'Documento cerrado',
+    description: 'Este envío ya no permite modificaciones.',
+    color: 'error',
+  })
+  return
+}
 
   // Validar la fase seleccionada
   if (!faseEdicionId.value) {
@@ -816,7 +842,8 @@ onMounted(() => {
   <section class="space-y-5">
     <div class="flex flex-wrap items-center justify-between">
       <UButton to="/gestion-documental" icon="i-lucide-undo-2" color="neutral" variant="ghost">Regresar</UButton>
-      <UButton data-ver-archivos type="button" icon="i-lucide-files" color="neutral" variant="outline"
+      <UButton
+data-ver-archivos type="button" icon="i-lucide-files" color="neutral" variant="outline"
         @click="avisarVerArchivos">Ver archivos</UButton>
     </div>
     <p v-if="segundosEspera > 0" role="status" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Se alcanzó el
@@ -829,12 +856,15 @@ onMounted(() => {
     </div>
     <div v-else-if="cliente" class="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
       <div class="xl:col-span-5">
-        <GestionPerfil :cliente="cliente" :detalle="detalle" :institucional="institucional" :asesor="nombreAsesor"
+        <GestionPerfil
+:cliente="cliente" :detalle="detalle" :institucional="institucional" :asesor="nombreAsesor"
           :afore="afore" :etapas-cliente="etapasCliente" :avance-global="avanceGlobal" :estado-etapas="estadoEtapas"
           :estado-institucional="estadoInstitucional" />
-        <p v-if="estadoDetalle === 'pending' || estadoInstitucional === 'pending'" role="status"
+        <p
+v-if="estadoDetalle === 'pending' || estadoInstitucional === 'pending'" role="status"
           class="mt-2 text-sm text-neutral-600">Cargando datos adicionales…</p>
-        <p v-else-if="estadoDetalle === 'error' || estadoInstitucional === 'error'" role="alert"
+        <p
+v-else-if="estadoDetalle === 'error' || estadoInstitucional === 'error'" role="alert"
           class="mt-2 text-sm text-neutral-600">Algunos datos del cliente no están disponibles. <button
             class="underline disabled:opacity-50" :disabled="segundosEspera > 0" @click="cargar">Reintentar</button></p>
       </div>
@@ -857,9 +887,13 @@ onMounted(() => {
   Estado
   <select v-model="filtro" class="ml-2 rounded border border-neutral-300 p-2">
     <option value="">Todos</option>
-    <option v-for="estado in estadosTabla" :key="estado" :value="estado">
-      {{ estado }}
-    </option>
+    <option
+  v-for="estadoOpcion in estadosTabla"
+  :key="estadoOpcion"
+  :value="estadoOpcion"
+>
+  {{ estadoOpcion }}
+</option>
   </select>
 </label>
 
@@ -959,12 +993,21 @@ onMounted(() => {
  <template #acciones-cell="{ row }">
   <div class="flex w-full items-center justify-center gap-1 whitespace-nowrap flex-col">
     <UButton
-      icon="i-lucide-edit"
-      color="neutral"
-      variant="ghost"
-      aria-label="Visualizar documento"
-      @click="abrirEdicionEnvio(row.original)"
-    />
+  icon="i-lucide-edit"
+  color="neutral"
+  variant="ghost"
+  aria-label="Editar documento"
+  :disabled="
+    limiteActivo() ||
+    !puedeEditarEnvio(row.original.id)
+  "
+  :title="
+    puedeEditarEnvio(row.original.id)
+      ? 'Editar documento'
+      : 'El documento está cerrado y no admite modificaciones'
+  "
+  @click="abrirEdicionEnvio(row.original)"
+/>
     <UButton
       icon="i-lucide-download"
       color="neutral"
@@ -977,6 +1020,11 @@ onMounted(() => {
   icon="i-lucide-trash-2"
   color="error"
   variant="ghost"
+  aria-label="Eliminar documento"
+  :disabled="
+    limiteActivo() ||
+    !puedeEditarEnvio(row.original.id)
+  "
   @click="confirmarEliminacionEnvio(row.original)"
 />
   </div>
@@ -984,10 +1032,12 @@ onMounted(() => {
 
 </UTable>
           </div>
-          <div v-if="estadoEnvios === 'success' && filtrados.length"
+          <div
+v-if="estadoEnvios === 'success' && filtrados.length"
             class="mt-4 flex items-center justify-center gap-3">
             <UButton color="neutral" variant="outline" :disabled="pagina <= 1" @click="pagina--">Anterior</UButton><span
-              class="sr-only">Página {{ pagina }} de {{ paginas }}</span><span aria-current="page"
+              class="sr-only">Página {{ pagina }} de {{ paginas }}</span><span
+aria-current="page"
               class="rounded-md bg-marca-500 px-3 py-2 font-semibold text-white">{{ pagina }}</span>
             <UButton color="neutral" variant="outline" :disabled="pagina >= paginas" @click="pagina++">Siguiente
             </UButton>
@@ -1018,7 +1068,8 @@ onMounted(() => {
           </p>
 
           <div v-else>
-            <details v-for="tarea in tareasPendientes" :key="tarea.id"
+            <details
+v-for="tarea in tareasPendientes" :key="tarea.id"
               class="group border-b border-neutral-300 last:border-b-0">
               <summary
                 class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
@@ -1032,7 +1083,8 @@ onMounted(() => {
                   Enviado: {{ fecha(tarea.creado_en) }}
                 </span>
 
-                <UIcon name="i-lucide-chevron-down"
+                <UIcon
+name="i-lucide-chevron-down"
                   class="size-5 shrink-0 text-neutral-400 transition-transform duration-200 group-open:rotate-180" />
               </summary>
 
@@ -1178,7 +1230,7 @@ onMounted(() => {
         accept=".pdf,.docx,.jpg,.jpeg,.png"
         class="sr-only"
         @change="elegirArchivo"
-      />
+      >
     </label>
 
     <!-- Nombre del archivo seleccionado -->
@@ -1338,7 +1390,7 @@ onMounted(() => {
               accept=".pdf,.docx,.jpg,.jpeg,.png"
               class="sr-only"
               @change="elegirArchivoEdicion"
-            />
+            >
           </label>
 
           <div
@@ -1403,7 +1455,8 @@ onMounted(() => {
   </template>
 </UModal>
 
-    <UModal v-model:open="editarAbierto" title="Editar documento"
+    <UModal
+v-model:open="editarAbierto" title="Editar documento"
       description="La edición de metadatos estará disponible en una próxima integración."><template #body>
         <div v-if="editar" class="space-y-4">
           <p>Documento: {{ editar.nombre_archivo_original || 'No disponible' }}</p>
@@ -1421,7 +1474,8 @@ onMounted(() => {
         <UButton disabled>Guardar cambios</UButton>
       </template>
     </UModal>
-    <UModal v-model:open="vistaAbierta" :title="vistaNombre" description="Vista previa del documento"
+    <UModal
+v-model:open="vistaAbierta" :title="vistaNombre" description="Vista previa del documento"
       :ui="{ content: 'sm:max-w-4xl' }">
       <template #body>
         <div class="flex min-h-0 flex-col gap-3">
@@ -1450,14 +1504,16 @@ onMounted(() => {
           <!-- Visor del documento -->
 
           <!-- Imágenes -->
-          <img v-if="vista && vistaMime.startsWith('image/')" :src="vista" :alt="vistaNombre"
+          <img
+v-if="vista && vistaMime.startsWith('image/')" :src="vista" :alt="vistaNombre"
             class="mx-auto max-h-[60vh] max-w-full">
 
           <!-- Word DOCX -->
           <div v-else-if="vista && vistaMime === MIME_DOCX" ref="docxContainer" class="docx-preview-container" />
 
           <!-- PDF -->
-          <iframe v-else-if="vista && vistaMime === 'application/pdf'" :src="vista" :title="vistaNombre"
+          <iframe
+v-else-if="vista && vistaMime === 'application/pdf'" :src="vista" :title="vistaNombre"
             class="h-[60vh] w-full" />
 
         </div>
@@ -1487,7 +1543,8 @@ onMounted(() => {
   </div>
 </template>
     </UModal>
-    <UModal v-model:open="eliminarAbierto" title="Eliminar documento"
+    <UModal
+v-model:open="eliminarAbierto" title="Eliminar documento"
       description="Confirma si deseas eliminar este archivo.">
       <template #body>
         <p>

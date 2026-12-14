@@ -15,7 +15,7 @@ const RUTAS_POR_ROL: Record<Rol, string[]> = {
   ],
   supervisor: [
     '/', '/clientes', '/agenda', '/avisos', '/reportes', '/usuarios',
-    '/formatos-institucionales', '/configuracion',
+    '/configuracion',
   ],
 }
 

@@ -125,9 +125,10 @@ describe('Acceso de Gestión', () => {
     await useGestionSessionStore().iniciarSesion('ana@example.test', 'contrasena')
     useBackendActivoStore().seleccionar('gestion')
     expect(destino('/gestion-documental')).toBeUndefined()
-    expect(destino('/clientes')).toBe('/gestion-documental')
-    expect(destino('/gestion-documental/1')).toBe('/gestion-documental')
-    expect(destino('/login')).toBe('/gestion-documental')
+    const inicio = rol === 'asesor' ? '/modalidades' : '/gestion-documental'
+    expect(destino('/clientes')).toBe(inicio)
+    expect(destino('/gestion-documental/1')).toBe(inicio)
+    expect(destino('/login')).toBe(inicio)
     setActivePinia(createPinia())
     expect(useBackendActivoStore().activo).toBe('gestion')
     expect(useGestionSessionStore().token).toBe(t)

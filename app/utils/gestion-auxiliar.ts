@@ -146,10 +146,20 @@ export function accionesTarea(rol: string | null | undefined, estatus: EstatusTa
 }
 
 export function estadoDocumento(envio: EnvioDocumentoClienteGestion): EstadoDocumentoAuxiliar {
+  const estatus = envio.estatus_envio_documento?.nombre
+    ?.trim()
+    .toLocaleLowerCase('es') ?? ''
+
+  if (estatus === 'cancelado') return 'cerrado'
+  if (estatus === 'validado') return 'validado'
+  if (estatus === 'no validado') return 'no_validado'
+
   const version = envio.versiones_documento?.[0]
+
   if (version?.resultado === 'validado') return 'validado'
   if (version?.resultado === 'no_validado') return 'no_validado'
   if (envio.estatus_envio_documento?.es_final) return 'cerrado'
+
   return 'pendiente'
 }
 

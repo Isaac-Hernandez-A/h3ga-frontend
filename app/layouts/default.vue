@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { menuPara, SECCION_SISTEMA, type EntradaMenu } from '~/utils/menu'
-import { puedeVerGestionDocumental, puedeVerGestionAuxiliar } from '~/utils/permisos-gestion'
+import { puedeVerGestionDocumental, puedeVerGestionAuxiliar, puedeAdministrarFormatos, puedeVerBiblioteca } from '~/utils/permisos-gestion'
 import { useBackendActivoStore } from '~/stores/backend-activo'
 import { useGestionSessionStore } from '~/stores/gestion-session'
 import { esEntornoDesarrollo } from '~/utils/entorno-desarrollo'
@@ -9,11 +9,12 @@ const sesion = useSessionStore()
 const gestion = useGestionSessionStore()
 const esDesarrollo = esEntornoDesarrollo()
 const backend = useBackendActivoStore()
-const usandoGestion = computed(() => esDesarrollo && backend.activo === 'gestion')
+const usandoGestion = computed(() => (esDesarrollo || !!useRuntimeConfig().public.gestionApiBase) && backend.activo === 'gestion')
 const nombreUsuario = computed(() => usandoGestion.value ? [gestion.usuario?.nombre, gestion.usuario?.apellido_paterno, gestion.usuario?.apellido_materno].filter(Boolean).join(' ') : sesion.usuario?.nombre)
 const rolUsuario = computed(() => usandoGestion.value ? gestion.rol : sesion.usuario?.rol)
 const route = useRoute()
-const contraido = ref(false)
+const rutaCatalogo = (ruta: string) => ruta === '/biblioteca' || ruta === '/formatos-institucionales'
+const contraido = ref(rutaCatalogo(route.path))
 // Cerrar sesión pide confirmación: un clic sin querer no debe sacar a nadie.
 const confirmarSalida = ref(false)
 
@@ -21,7 +22,7 @@ const confirmarSalida = ref(false)
 // al volver a una pantalla ancha se expande. El botón del encabezado sigue funcionando.
 onMounted(() => {
   const pantallaChica = window.matchMedia('(max-width: 1023.98px)')
-  const ajustar = (e: { matches: boolean }) => { contraido.value = e.matches }
+  const ajustar = (e: { matches: boolean }) => { contraido.value = e.matches || rutaCatalogo(route.path) }
   ajustar(pantallaChica)
   pantallaChica.addEventListener('change', ajustar)
   onBeforeUnmount(() => pantallaChica.removeEventListener('change', ajustar))
@@ -29,8 +30,11 @@ onMounted(() => {
 
 const entradas = computed(() => usandoGestion.value
   ? [
+      ...(gestion.rol === 'asesor' ? [{ etiqueta: 'Modalidades', ruta: '/modalidades', icono: 'i-lucide-briefcase-business', seccion: 'Estrategias y servicios' }] : []),
       ...(puedeVerGestionDocumental(gestion.rol) ? [{ etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' }] : []),
       ...(puedeVerGestionAuxiliar(gestion.rol) ? [{ etiqueta: 'Gestión Auxiliar', ruta: '/gestion-auxiliar', icono: 'i-lucide-users-round', seccion: 'Otros' }] : []),
+      ...(puedeAdministrarFormatos(gestion.rol) ? [{ etiqueta: 'Formatos institucionales', ruta: '/formatos-institucionales', icono: 'i-lucide-landmark', seccion: 'Otros' }] : []),
+      ...(puedeVerBiblioteca(gestion.rol) ? [{ etiqueta: 'Biblioteca', ruta: '/biblioteca', icono: 'i-lucide-book-open', seccion: 'Otros' }] : []),
     ]
   : (sesion.usuario ? menuPara(sesion.usuario.rol) : []))
 const ajustes = computed(() => entradas.value.find(e => e.seccion === SECCION_SISTEMA))
@@ -41,7 +45,7 @@ function cerrarSesionActiva() {
     backend.seleccionar('ninguno')
     return navigateTo('/login')
   }
-  if (esDesarrollo) backend.seleccionar('ninguno')
+  if (esDesarrollo || useRuntimeConfig().public.gestionApiBase) backend.seleccionar('ninguno')
   return sesion.cerrarSesion()
 }
 
@@ -57,6 +61,7 @@ const secciones = computed(() => {
 })
 
 const titulo = computed(() => (typeof route.meta.titulo === 'string' ? route.meta.titulo : ''))
+watch(() => route.path, ruta => { contraido.value = rutaCatalogo(ruta) || window.matchMedia('(max-width: 1023.98px)').matches })
 
 function activa(ruta: string) {
   return ruta === '/' ? route.path === '/' : route.path === ruta || route.path.startsWith(`${ruta}/`)
