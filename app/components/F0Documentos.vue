@@ -23,7 +23,7 @@ const recibidosEstatus = computed(() => [...new Set(props.documentos.filter(d =>
 const recibido = (tipoId: number) => props.documentos.some(d => d.tipo_documento_id === tipoId)
 const nombreTipo = (tipoId: number) => props.tipos.find(t => t.id === tipoId)?.nombre ?? 'Documento'
 
-// El folio de la constancia de semanas se captura al subirla (número de referencia).
+// El folio de la constancia de semanas lo genera el backend al subirla (numero_referencia).
 const folioConstancia = computed(() => {
   const constancia = requeridos.value.find(t => normalizarTexto(t.nombre).startsWith('constancia'))
   return constancia ? props.documentos.find(d => d.tipo_documento_id === constancia.id)?.numero_referencia ?? null : null

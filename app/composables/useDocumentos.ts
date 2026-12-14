@@ -7,9 +7,9 @@ export function useDocumentos() {
   return {
     listar: (clienteId: string) => api.get<DocumentoCliente[]>(`/clientes/${clienteId}/documentos`),
     tipos: () => api.get<TipoDocumento[]>('/catalogos/tipos-documento'),
-    // El cuerpo es un FormData con tipo_documento_id, archivo y, opcionales, numero_referencia y observaciones.
+    // El cuerpo es un FormData con tipo_documento_id, archivo y, opcional, observaciones. El folio (numero_referencia) lo genera el backend.
     subir: (clienteId: string, datos: FormData) => api.post<DocumentoCliente>(`/clientes/${clienteId}/documentos`, datos),
-    // Revisión parcial: estatus, observaciones y número de referencia.
+    // Revisión parcial: estatus y observaciones (el folio es de solo lectura).
     revisar: (clienteId: string, documentoId: string, datos: Record<string, unknown>) => api.patch<DocumentoCliente>(`/clientes/${clienteId}/documentos/${documentoId}`, datos),
     // Marca el documento como recibido (estatus «si»). Sin cuerpo y repetible: marcar uno ya recibido no cambia nada.
     marcarRecibido: (clienteId: string, documentoId: string) => api.patch<DocumentoCliente>(`/clientes/${clienteId}/documentos/${documentoId}/recibido`),

@@ -16,7 +16,6 @@ const toast = useToast()
 const yaRecibido = (tipoId: number) => props.recibidos?.includes(tipoId) ?? false
 const tipoElegido = ref<number | ''>(props.tipos.length === 1 && !yaRecibido(props.tipos[0]!.id) ? props.tipos[0]!.id : '')
 const archivo = ref<File | null>(null)
-const referencia = ref('')
 const observaciones = ref('')
 const errores = reactive<{ tipo?: string, archivo?: string }>({})
 const errorSubida = ref<string | null>(null)
@@ -45,7 +44,6 @@ async function subir() {
   const datos = new FormData()
   datos.append('tipo_documento_id', String(tipoElegido.value))
   datos.append('archivo', archivo.value!)
-  if (referencia.value.trim()) datos.append('numero_referencia', referencia.value.trim())
   if (observaciones.value.trim()) datos.append('observaciones', observaciones.value.trim())
 
   subiendo.value = true
@@ -106,16 +104,6 @@ const claseCampo = 'mt-1 w-full rounded-lg border border-marca-200 bg-white px-3
         v-if="errores.archivo"
         class="mt-1 block text-sm text-red-700"
       >{{ errores.archivo }}</span>
-    </label>
-    <label class="block text-sm font-medium text-neutral-800">
-      Número de referencia (opcional)
-      <input
-        v-model="referencia"
-        type="text"
-        name="numero_referencia"
-        autocomplete="off"
-        :class="claseCampo"
-      >
     </label>
     <label class="block text-sm font-medium text-neutral-800">
       Observaciones (opcional)
