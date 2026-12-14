@@ -58,10 +58,13 @@ interface Opciones {
   objetivosMarcados?: { cliente_id: string, objetivo_id: number }[]
   documentos?: unknown[]
   rechazaPatch?: { status: number, cuerpo: unknown }
+  avance?: number
+  pdf409?: boolean
 }
 
 function api(opciones: Opciones = {}) {
-  const { rol = 'asesor', cliente = CLIENTE, historial, issste, correcciones = [], rechazaCorrecciones, objetivosMarcados = [], documentos = DOCUMENTOS, rechazaPatch } = opciones
+  const { rol = 'asesor', cliente = CLIENTE, historial, issste, correcciones = [], rechazaCorrecciones, objetivosMarcados = [], documentos = DOCUMENTOS, rechazaPatch, avance, pdf409 = false } = opciones
+  const etapasRespuesta = avance === undefined ? RESPUESTA_ETAPAS : { ...RESPUESTA_ETAPAS, etapas: RESPUESTA_ETAPAS.etapas.map(e => (e.numero_paso === 0 ? { ...e, avance_porcentaje: avance } : e)) }
   const lista = correcciones.map(c => ({ ...(c as object) })) as Record<string, unknown>[]
   const mock = stubFetch((ruta, o) => {
     const r = ruta as string
@@ -70,7 +73,7 @@ function api(opciones: Opciones = {}) {
     if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
     if (r === rutaCliente && method === 'GET') return Promise.resolve(cliente)
     if (r === rutaCliente && method === 'PATCH') return rechazaPatch ? Promise.reject(errorHttp(rechazaPatch.status, rechazaPatch.cuerpo)) : Promise.resolve({ ...(cliente as object), ...body })
-    if (r === `${base}/etapas`) return Promise.resolve(RESPUESTA_ETAPAS)
+    if (r === `${base}/etapas`) return Promise.resolve(etapasRespuesta)
     if (r === `${base}/documentos`) return Promise.resolve(documentos)
     if (r === `${base}/historial-laboral` && method === 'GET') return Promise.resolve(historial)
     if (r === `${base}/historial-laboral` && method === 'PUT') return Promise.resolve({ ...HISTORIAL, ...body })
@@ -100,8 +103,9 @@ function api(opciones: Opciones = {}) {
     if (r === '/agenda' || r === '/avisos') return Promise.resolve([])
     return Promise.reject(errorHttp(404, { message: `sin simular: ${method} ${r}` }))
   })
-  ;(mock as unknown as { raw: unknown }).raw = vi.fn(() =>
-    Promise.resolve({ headers: new Headers({ 'content-disposition': 'attachment; filename="F0-cliente.pdf"' }), _data: new Blob(['%PDF-1.4']) }),
+  ;(mock as unknown as { raw: unknown }).raw = vi.fn(() => pdf409
+    ? Promise.reject(errorHttp(409, { message: 'El diagnóstico F0 está incompleto: falta 1 campo.', faltantes: [{ seccion: 'cliente', campo: 'curp', etiqueta: 'CURP' }] }))
+    : Promise.resolve({ headers: new Headers({ 'content-disposition': 'attachment; filename="F0-cliente.pdf"' }), _data: new Blob(['%PDF-1.4']) }),
   )
   return mock as typeof mock & { raw: ReturnType<typeof vi.fn> }
 }
@@ -705,6 +709,36 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
 
       expect(wrapper.find('button[data-accion="continuar"]').exists()).toBe(false)
       expect(wrapper.find('button[data-accion="descargar-f0"]').exists()).toBe(true)
+    })
+  })
+
+  describe('Descargar PDF directo (información completa)', () => {
+    it('con el avance en 100 % muestra "Descargar PDF" desde cualquier paso, sin recorrer el formulario', async () => {
+      const { wrapper, fetchMock } = await abrir(1)
+      const boton = wrapper.find('button[data-accion="descargar-pdf"]')
+      expect(boton.exists()).toBe(true)
+      expect(boton.text()).toBe('Descargar PDF')
+      const guardados: string[] = []
+      URL.createObjectURL = vi.fn(() => 'blob:f0')
+      URL.revokeObjectURL = vi.fn()
+      const clicEnlace = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { guardados.push(this.download) })
+      await clic(wrapper, 'descargar-pdf')
+      expect((fetchMock.raw.mock.calls[0] as Llamada)[0]).toBe(`${base}/diagnostico-inicial/pdf`)
+      expect(guardados).toEqual(['F0-cliente.pdf'])
+      clicEnlace.mockRestore()
+    })
+
+    it('si el avance es menor a 100 % no se ofrece', async () => {
+      const { wrapper } = await abrir(1, { avance: 60 })
+      expect(wrapper.find('button[data-accion="descargar-pdf"]').exists()).toBe(false)
+    })
+
+    it('si el backend responde 409 lista lo que falta', async () => {
+      const { wrapper } = await abrir(1, { pdf409: true })
+      await clic(wrapper, 'descargar-pdf')
+      const aviso = wrapper.find('[data-faltantes]')
+      expect(aviso.text()).toContain('falta 1 campo')
+      expect(aviso.text()).toContain('CURP')
     })
   })
 })

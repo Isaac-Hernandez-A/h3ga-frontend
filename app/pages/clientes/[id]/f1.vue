@@ -64,6 +64,9 @@ async function continuar() {
   if (await guardar()) paso.value++
 }
 
+// Con el avance en 100 % el PDF se baja directo, sin recorrer de nuevo los pasos.
+const completo = computed(() => avance.value === 100)
+
 const faltantes = ref<{ mensaje: string, lista: CampoFaltante[] } | null>(null)
 async function descargar() {
   faltantes.value = null
@@ -108,6 +111,17 @@ async function descargar() {
           class="bg-white shadow-md"
         >
           Ver expediente
+        </UButton>
+        <UButton
+          v-if="completo"
+          data-accion="descargar-pdf"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-file-down"
+          class="bg-white shadow-md"
+          @click="descargar"
+        >
+          Descargar PDF
         </UButton>
         <UButton
           :to="`/clientes/${id}/f0`"

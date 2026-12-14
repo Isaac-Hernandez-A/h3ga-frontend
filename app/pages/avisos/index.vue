@@ -4,11 +4,16 @@ import { ApiError } from '~/utils/api-error'
 import { hora12 } from '~/utils/agenda'
 import { textoVencimientoAviso } from '~/utils/avisos'
 import { fechaLocalISO, formatearFechaHora, formatearFechaIngreso, hoyISO } from '~/utils/fechas'
+import { puede } from '~/utils/permisos'
 import { normalizarTexto } from '~/utils/texto'
 
 definePageMeta({ titulo: 'Centro de avisos' })
 
 const toast = useToast()
+const route = useRoute()
+const sesion = useSessionStore()
+// El Supervisor solo ve los avisos: marcarlos como atendidos es del Asesor y del Auxiliar.
+const puedeAtender = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'avisos.atender') : false))
 const api = useAvisos()
 const store = useAvisosStore()
 const hoy = hoyISO()
@@ -29,6 +34,7 @@ async function cargar() {
     falloCarga.value = true
   }
   cargando.value = false
+  await elegirDesdeEnlace()
 }
 onMounted(cargar)
 
@@ -61,6 +67,20 @@ const visibles = computed(() => {
 
 const seleccionId = ref<string | null>(null)
 const seleccionado = computed(() => visibles.value.find(a => a.id === seleccionId.value) ?? visibles.value[0] ?? null)
+
+// /avisos?aviso=ID (viene de la campana): elige ese aviso, deja a la vista su pestaña y lo desplaza a la vista.
+async function elegirDesdeEnlace() {
+  const id = route.query.aviso
+  const a = typeof id === 'string' ? avisos.value.find(x => x.id === id) : undefined
+  if (!a) return
+  tipo.value = ''
+  busqueda.value = ''
+  pestana.value = a.atendido ? 'atendidos' : 'sin-atender'
+  seleccionId.value = a.id
+  await nextTick()
+  document.querySelector(`[data-aviso-id="${a.id}"]`)?.scrollIntoView?.({ block: 'nearest' })
+}
+watch(() => route.query.aviso, elegirDesdeEnlace)
 
 // ---------- Atender ----------
 const atendiendo = ref(false)
@@ -280,6 +300,7 @@ const claseTarjeta = 'flex items-center gap-4 rounded-2xl border border-neutral-
               v-for="d in visibles"
               :key="d.id"
               data-aviso
+              :data-aviso-id="d.id"
               :aria-current="seleccionado?.id === d.id ? 'true' : undefined"
               class="cursor-pointer px-4 py-3 hover:bg-marca-50"
               :class="seleccionado?.id === d.id ? 'border-l-4 border-marca-500 bg-marca-50' : 'border-l-4 border-transparent'"
@@ -443,7 +464,7 @@ const claseTarjeta = 'flex items-center gap-4 rounded-2xl border border-neutral-
             </p>
             <div class="flex flex-wrap gap-3">
               <UButton
-                v-if="!seleccionado.atendido"
+                v-if="puedeAtender && !seleccionado.atendido"
                 data-accion="atender"
                 icon="i-lucide-check"
                 :loading="atendiendo"

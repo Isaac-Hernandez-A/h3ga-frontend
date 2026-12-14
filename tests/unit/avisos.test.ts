@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setActivePinia, type Pinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
@@ -12,6 +12,8 @@ import { CLIENTES } from './clientes-datos'
 import { enDiasISO } from './expediente-datos'
 
 const toastMock = vi.hoisted(() => vi.fn())
+const rutaMock = vi.hoisted(() => ({ path: '/avisos', fullPath: '/avisos', query: {} as Record<string, unknown>, params: {}, meta: {} }))
+mockNuxtImport('useRoute', () => () => rutaMock)
 mockNuxtImport('navigateTo', () => vi.fn())
 // $fetch es un auto-import de Nuxt: se redirige al stub global que instala stubFetch().
 mockNuxtImport('$fetch', () => (...args: unknown[]) => (globalThis as unknown as { $fetch: (...a: unknown[]) => unknown }).$fetch(...args))
@@ -216,13 +218,42 @@ describe('Centro de avisos', () => {
     expect(tarjeta(wrapper, 'sin-atender')).toBe('4')
   })
 
-  it('cada rol atiende sus avisos: el Auxiliar y el Supervisor también ven el botón', async () => {
-    for (const rol of ['auxiliar', 'supervisor'] as Rol[]) {
+  it('el Asesor y el Auxiliar pueden marcar atendido; el Supervisor solo ve (sin botón de escritura)', async () => {
+    for (const rol of ['asesor', 'auxiliar', 'supervisor'] as Rol[]) {
       const { wrapper } = await abrir(rol)
       expect(items(wrapper), rol).toHaveLength(4)
-      expect(wrapper.find('button[data-accion="atender"]').exists(), rol).toBe(true)
+      expect(wrapper.find('button[data-accion="atender"]').exists(), rol).toBe(rol !== 'supervisor')
+      // Ver el expediente es lectura: sigue disponible para los tres.
+      expect(wrapper.find('[data-accion="ver-expediente"]').exists(), rol).toBe(true)
       wrapper.unmount()
     }
+  })
+
+  describe('/avisos?aviso=ID (desde la campana)', () => {
+    afterEach(() => { rutaMock.query = {} })
+
+    it('abre ese aviso en el detalle y lo resalta en la lista', async () => {
+      rutaMock.query = { aviso: ID(5) }
+      const { wrapper } = await abrir()
+      expect(wrapper.find('[data-detalle] [data-detalle-titulo]').text()).toBe('Unificación de NSS')
+      const resaltado = wrapper.find('[data-aviso-id="' + ID(5) + '"]')
+      expect(resaltado.attributes('aria-current')).toBe('true')
+      expect(wrapper.findAll('[data-aviso][aria-current="true"]')).toHaveLength(1)
+    })
+
+    it('si el aviso ya está atendido cambia a la pestaña "Atendidos" para mostrarlo', async () => {
+      rutaMock.query = { aviso: ID(4) }
+      const { wrapper } = await abrir()
+      expect(wrapper.find('[data-pestana="atendidos"]').attributes('aria-selected')).toBe('true')
+      expect(wrapper.find('[data-detalle] [data-detalle-descripcion]').text()).toBe('Cita ya atendida')
+    })
+
+    it('un identificador que no existe se ignora: queda la selección de siempre', async () => {
+      rutaMock.query = { aviso: 'no-existe' }
+      const { wrapper } = await abrir()
+      expect(wrapper.find('[data-pestana="sin-atender"]').attributes('aria-selected')).toBe('true')
+      expect(wrapper.find('[data-detalle]').exists()).toBe(true)
+    })
   })
 
   it('los tres roles ven el asesor del cliente (viene en el aviso, sin leer los usuarios)', async () => {

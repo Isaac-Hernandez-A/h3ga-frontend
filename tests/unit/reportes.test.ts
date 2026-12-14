@@ -173,14 +173,33 @@ describe('Reportes', () => {
       expect(f[4]!.findAll('[data-segmento]')).toHaveLength(1)
     })
 
-    it('cartera: la dona suma las etapas por estatus y la leyenda no lista los estatus en cero', async () => {
+    it('avance por etapa: título, explicación, sin dona y barras accesibles con texto además del color', async () => {
       const { wrapper } = await abrir()
-      const dona = wrapper.find('[data-dona="cartera"]')
-      expect(dona.text()).toContain('11') // total de etapas (2+2+2+3+2)
-      const leyenda = dona.findAll('[data-leyenda]').map(l => l.text())
+      const sec = wrapper.find('[data-seccion="cartera"]')
+      expect(sec.find('h3').text()).toBe('Avance por etapa')
+      expect(sec.find('[data-explicacion-etapas]').text()).toBe('Cada cliente pasa por 5 etapas iniciales. Aquí ves cuántos clientes están en cada estatus por etapa.')
+      expect(wrapper.find('[data-dona]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Estatus de las etapas')
+      const f = filas(wrapper, 'cartera', 'data-etapa-fila')
+      expect(f[3]!.find('[role="img"]').attributes('aria-label')).toBe('Etapa 3, Unificación de NSS: 1 Por iniciar, 1 Finalizado, 1 Bloqueado')
+      expect(f[3]!.findAll('[data-segmento]').map(s => s.text())).toEqual(['1', '1', '1'])
+      expect(f[4]!.text()).toContain('2 clientes')
+    })
+
+    it('avance por etapa: la leyenda suma cada estatus de las 5 etapas y omite los que valen cero', async () => {
+      const { wrapper } = await abrir()
+      const leyenda = wrapper.findAll('[data-seccion="cartera"] [data-leyenda]').map(l => l.text())
       expect(leyenda).toHaveLength(4) // Por iniciar, En proceso cliente, Finalizado, Bloqueado
-      expect(leyenda[0]).toContain('Por iniciar')
-      expect(leyenda[0]).toContain('6')
+      expect(leyenda[0]).toBe('Por iniciar: 6')
+      expect(leyenda[2]).toBe('Finalizado: 3')
+    })
+
+    it('avance por etapa: una etapa sin clientes lo dice en texto', async () => {
+      const vacia = { ...REPORTE, cartera: { ...REPORTE.cartera, etapas: REPORTE.cartera.etapas.map((e, i) => (i === 2 ? fila(2, {}) : e)) } }
+      const { wrapper } = await abrir('asesor', vacia)
+      const f = filas(wrapper, 'cartera', 'data-etapa-fila')
+      expect(f[2]!.find('[data-sin-clientes]').text()).toBe('Sin clientes')
+      expect(f[2]!.find('[data-segmento]').exists()).toBe(false)
     })
 
     it('finalizadas: cliente, etapa y fecha de cada una', async () => {

@@ -51,9 +51,8 @@ const iniciales = (id: string) => { const c = clientePorId(id); return c ? `${c.
 const resumen = computed(() => resumenAgenda(eventos.value, hoy))
 
 // ---------- Filtros ----------
-type Pestana = 'proximas' | 'pendientes' | 'todas'
-const pestana = ref<Pestana>('proximas')
-const desde = ref('')
+// La vista inicial muestra lo próximo (de hoy en adelante); "Limpiar filtros" deja ver toda la agenda.
+const desde = ref(hoy)
 const hasta = ref('')
 const busqueda = ref('')
 const pagina = ref(1)
@@ -78,15 +77,11 @@ function limpiarFiltros() {
 }
 
 const dia = (e: EventoAgenda) => e.fecha.slice(0, 10)
-const sinResolver = (e: EventoAgenda) => e.estatus === 'pendiente' || e.estatus === 'reagendado'
-const contadorPendientes = computed(() => eventos.value.filter(e => e.estatus === 'pendiente').length)
 
 const filtrados = computed(() => {
   const texto = normalizarTexto(busqueda.value)
   return eventos.value
     .filter((e) => {
-      if (pestana.value === 'proximas' && !(sinResolver(e) && dia(e) >= hoy)) return false
-      if (pestana.value === 'pendientes' && e.estatus !== 'pendiente') return false
       if (desde.value && dia(e) < desde.value) return false
       if (hasta.value && dia(e) > hasta.value) return false
       return !texto || normalizarTexto(nombreCliente(e.cliente_id)).includes(texto)
@@ -95,7 +90,7 @@ const filtrados = computed(() => {
 })
 const totalPaginas = computed(() => Math.max(1, Math.ceil(filtrados.value.length / POR_PAGINA)))
 const visibles = computed(() => filtrados.value.slice((pagina.value - 1) * POR_PAGINA, pagina.value * POR_PAGINA))
-watch([pestana, desde, hasta, busqueda], () => { pagina.value = 1 })
+watch([desde, hasta, busqueda], () => { pagina.value = 1 })
 
 // ---------- Escribir (solo el Asesor) ----------
 const formularioAbierto = ref(false)
@@ -341,49 +336,7 @@ async function confirmarCancelar() {
           </UButton>
         </div>
 
-        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 pt-4">
-          <div
-            role="tablist"
-            class="flex gap-1 rounded-xl bg-neutral-100 p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              data-pestana="proximas"
-              :aria-selected="pestana === 'proximas'"
-              class="rounded-lg px-4 py-1.5 text-sm font-medium"
-              :class="pestana === 'proximas' ? 'bg-white text-profundo-700 shadow-sm' : 'text-neutral-600'"
-              @click="pestana = 'proximas'"
-            >
-              Próximas
-            </button>
-            <button
-              type="button"
-              role="tab"
-              data-pestana="pendientes"
-              :aria-selected="pestana === 'pendientes'"
-              class="flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium"
-              :class="pestana === 'pendientes' ? 'bg-white text-profundo-700 shadow-sm' : 'text-neutral-600'"
-              @click="pestana = 'pendientes'"
-            >
-              Pendientes
-              <span
-                data-contador-pendientes
-                class="rounded-full bg-amber-300 px-2 text-xs font-semibold text-amber-900"
-              >{{ contadorPendientes }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              data-pestana="todas"
-              :aria-selected="pestana === 'todas'"
-              class="rounded-lg px-4 py-1.5 text-sm font-medium"
-              :class="pestana === 'todas' ? 'bg-white text-profundo-700 shadow-sm' : 'text-neutral-600'"
-              @click="pestana = 'todas'"
-            >
-              Todas
-            </button>
-          </div>
+        <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-neutral-200 pt-4">
           <UInput
             v-model="busqueda"
             type="search"
