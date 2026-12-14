@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { DocumentoCliente, TipoDocumento } from '~/types/expediente'
+import type { CampoFaltante } from '~/types/f1'
 import type { Correccion, HistorialLaboral, InformacionIssste, ObjetivoEspecifico, TipoCorreccion } from '~/types/f0'
+import { ApiError } from '~/utils/api-error'
 import { formatearFechaCorta } from '~/utils/fechas'
 import { puede } from '~/utils/permisos'
 
@@ -87,13 +89,23 @@ async function alSubirseDocumento(nuevo: DocumentoCliente) {
   else documentos.value = [...documentos.value, nuevo]
 }
 
+// Con la información completa (avance 100 % de la etapa 0) el PDF se baja directo, sin recorrer de nuevo los pasos.
+const completo = computed(() => avance.value === 100)
+
+const faltantes = ref<{ mensaje: string, lista: CampoFaltante[] } | null>(null)
 async function descargarF0() {
+  faltantes.value = null
   try {
     await api.descargar(`/clientes/${id}/diagnostico-inicial/pdf`, `F0-${id}.pdf`)
   }
-  catch {
+  catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      faltantes.value = { mensaje: e.mensaje, lista: Array.isArray(e.detalle?.faltantes) ? e.detalle.faltantes as CampoFaltante[] : [] }
+    }
     // useApi ya avisó los 403 y los errores de red; los demás se muestran aquí.
-    toast.add({ title: 'No se pudo descargar el formato F0', color: 'error' })
+    else if (!(e instanceof ApiError) || (e.status !== 0 && e.status !== 403)) {
+      toast.add({ title: 'No se pudo descargar el formato F0', color: 'error' })
+    }
   }
 }
 </script>
@@ -125,6 +137,17 @@ async function descargarF0() {
           class="bg-white shadow-md"
         >
           Ver expediente
+        </UButton>
+        <UButton
+          v-if="completo"
+          data-accion="descargar-pdf"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-file-down"
+          class="bg-white shadow-md"
+          @click="descargarF0"
+        >
+          Descargar PDF
         </UButton>
         <UButton
           v-if="puedeF1"
@@ -344,6 +367,25 @@ async function descargarF0() {
             @cliente="cliente = $event"
           />
         </fieldset>
+      </div>
+
+      <div
+        v-if="faltantes"
+        data-faltantes
+        role="alert"
+        class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+      >
+        <p class="font-semibold">
+          {{ faltantes.mensaje }}
+        </p>
+        <ul class="mt-2 list-disc pl-5">
+          <li
+            v-for="f in faltantes.lista"
+            :key="`${f.seccion}-${f.campo}`"
+          >
+            {{ f.etiqueta }}
+          </li>
+        </ul>
       </div>
 
       <div class="flex justify-end gap-3">

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { PeriodoReporte, ReporteOperativo } from '~/types/reporte'
+import type { FilaCartera, PeriodoReporte, ReporteOperativo } from '~/types/reporte'
 import { ApiError } from '~/utils/api-error'
 import { formatearFechaCorta, hoyISO } from '~/utils/fechas'
-import { colorEstatus, mensajeErrorReporte, porcentaje, porcentajeDe, totalesPorEstatus, tramos } from '~/utils/reportes'
+import { colorEstatus, mensajeErrorReporte, porcentaje, porcentajeDe, textoSobreEstatus, totalesPorEstatus, tramos } from '~/utils/reportes'
 
 definePageMeta({ titulo: 'Reportes' })
 
@@ -68,9 +68,10 @@ async function exportarPdf() {
 const dia = (f: string) => formatearFechaCorta(f.slice(0, 10))
 const etapas = computed(() => reporte.value?.cartera.etapas ?? [])
 const catalogoEstatus = computed(() => reporte.value?.cartera.estatus ?? [])
-const maximoEtapa = computed(() => Math.max(1, ...etapas.value.map(e => e.total)))
-const totalCartera = computed(() => etapas.value.reduce((a, e) => a + e.total, 0))
-const donaCartera = computed(() => totalesPorEstatus(etapas.value, catalogoEstatus.value))
+// Leyenda de la gráfica: solo los estatus que tienen clientes, con el total de todas las etapas.
+const leyendaCartera = computed(() => totalesPorEstatus(etapas.value, catalogoEstatus.value))
+// Texto equivalente de una barra para lectores de pantalla ("2 Por iniciar, 1 Finalizado").
+const descripcionEtapa = (e: FilaCartera) => tramos(e, catalogoEstatus.value).map(t => `${t.valor} ${t.nombre}`).join(', ')
 const maximoMotivo = computed(() => Math.max(1, ...(reporte.value?.rechazo.motivos ?? []).map(m => m.total)))
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
@@ -288,59 +289,71 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
           </article>
         </div>
 
-        <!-- Cartera por etapa y estatus -->
-        <div class="grid gap-5 xl:grid-cols-[2fr_1fr]">
-          <article
-            data-seccion="cartera"
-            :class="claseSeccion"
+        <!-- Avance por etapa: una barra horizontal por etapa (0 a 4), dividida por estatus -->
+        <article
+          data-seccion="cartera"
+          :class="claseSeccion"
+        >
+          <h3 class="font-display text-lg font-semibold text-profundo-700">
+            Avance por etapa
+          </h3>
+          <p
+            data-explicacion-etapas
+            class="mb-4 text-sm text-neutral-600"
           >
-            <h3 class="font-display text-lg font-semibold text-profundo-700">
-              Cartera por etapa y estatus
-            </h3>
-            <p class="mb-4 text-sm text-neutral-600">
-              En qué estatus está cada etapa (0 a 4) de los clientes
-            </p>
-            <ul class="space-y-2">
-              <li
-                v-for="e in etapas"
-                :key="e.numero_paso"
-                data-etapa-fila
-                class="grid items-center gap-3 text-sm"
-                style="grid-template-columns: minmax(8rem, 15rem) 1fr 2rem"
+            Cada cliente pasa por 5 etapas iniciales. Aquí ves cuántos clientes están en cada estatus por etapa.
+          </p>
+          <ul
+            data-leyenda-etapas
+            class="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-700"
+          >
+            <li
+              v-for="t in leyendaCartera"
+              :key="t.nombre"
+              data-leyenda
+              class="flex items-center gap-1.5"
+            >
+              <span
+                aria-hidden="true"
+                class="size-3 rounded-sm"
+                :style="{ backgroundColor: t.color }"
+              />
+              {{ t.nombre }}: <span class="font-semibold text-neutral-900">{{ t.valor }}</span>
+            </li>
+          </ul>
+          <ul class="space-y-3">
+            <li
+              v-for="e in etapas"
+              :key="e.numero_paso"
+              data-etapa-fila
+              class="grid items-center gap-x-3 gap-y-1 text-sm md:grid-cols-[minmax(8rem,15rem)_1fr_3.5rem]"
+            >
+              <span class="text-neutral-700 md:text-right">Etapa {{ e.numero_paso }}: {{ e.nombre }}</span>
+              <span
+                v-if="e.total === 0"
+                data-sin-clientes
+                class="rounded-md bg-neutral-100 px-3 py-1 text-neutral-500"
+              >Sin clientes</span>
+              <span
+                v-else
+                role="img"
+                :aria-label="`Etapa ${e.numero_paso}, ${e.nombre}: ${descripcionEtapa(e)}`"
+                class="flex h-7 overflow-hidden rounded-md bg-neutral-100"
               >
-                <span class="text-right text-neutral-600">{{ e.numero_paso }} {{ e.nombre }}</span>
                 <span
-                  class="flex h-5 overflow-hidden rounded-full bg-neutral-100"
-                  :style="{ width: `${(e.total / maximoEtapa) * 100}%`, minWidth: e.total ? '0.5rem' : '0' }"
-                >
-                  <span
-                    v-for="t in tramos(e, catalogoEstatus)"
-                    :key="t.nombre"
-                    data-segmento
-                    :title="`${t.nombre}: ${t.valor}`"
-                    class="h-full"
-                    :style="{ width: `${(t.valor / e.total) * 100}%`, backgroundColor: colorEstatus(t.nombre) }"
-                  />
-                </span>
-                <span class="font-semibold text-neutral-900">{{ e.total }}</span>
-              </li>
-            </ul>
-          </article>
-          <article :class="claseSeccion">
-            <h3 class="font-display text-lg font-semibold text-profundo-700">
-              Estatus de las etapas
-            </h3>
-            <p class="mb-4 text-sm text-neutral-600">
-              Todas las etapas 0 a 4 de la cartera
-            </p>
-            <DonaGrafica
-              data-dona="cartera"
-              :segmentos="donaCartera"
-              :total="totalCartera"
-              etiqueta="Etapas"
-            />
-          </article>
-        </div>
+                  v-for="t in tramos(e, catalogoEstatus)"
+                  :key="t.nombre"
+                  data-segmento
+                  :title="`${t.nombre}: ${t.valor}`"
+                  class="flex h-full items-center justify-center text-xs font-semibold"
+                  :class="textoSobreEstatus(t.nombre)"
+                  :style="{ width: `${(t.valor / e.total) * 100}%`, backgroundColor: colorEstatus(t.nombre) }"
+                >{{ t.valor }}</span>
+              </span>
+              <span class="font-semibold text-neutral-900 md:text-right">{{ plural(e.total, 'cliente', 'clientes') }}</span>
+            </li>
+          </ul>
+        </article>
 
         <!-- Finalizadas y vencimientos -->
         <div class="grid gap-5 2xl:grid-cols-2">
