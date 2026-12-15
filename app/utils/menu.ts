@@ -27,6 +27,7 @@ const ENTRADAS: EntradaMenu[] = [
   { etiqueta: 'Diagnósticos', ruta: '/diagnosticos', icono: 'i-lucide-clipboard-pen-line', seccion: 'Diagnósticos y trámites' },
   { etiqueta: 'Correcciones', ruta: '/correcciones', icono: 'i-lucide-file-cog', seccion: 'Diagnósticos y trámites' },
   { etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' },
+  { etiqueta: 'Gestión Auxiliar', ruta: '/gestion-auxiliar', icono: 'i-lucide-users-round', seccion: 'Otros' },
   { etiqueta: 'Formatos institucionales', ruta: '/formatos-institucionales', icono: 'i-lucide-landmark', seccion: 'Otros' },
   { etiqueta: 'Biblioteca', ruta: '/biblioteca', icono: 'i-lucide-book-open', seccion: 'Otros' },
   { etiqueta: 'Configuración del Sistema', ruta: '/configuracion', icono: 'i-lucide-settings', seccion: SECCION_SISTEMA },

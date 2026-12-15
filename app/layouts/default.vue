@@ -1,70 +1,119 @@
 <script setup lang="ts">
 import { menuPara, SECCION_SISTEMA, type EntradaMenu } from '~/utils/menu'
-import { puedeVerGestionDocumental, puedeVerGestionAuxiliar, puedeAdministrarFormatos, puedeVerBiblioteca } from '~/utils/permisos-gestion'
-import { useBackendActivoStore } from '~/stores/backend-activo'
+import { rutaGestionPermitida } from '~/utils/permisos-gestion'
 import { useGestionSessionStore } from '~/stores/gestion-session'
-import { esEntornoDesarrollo } from '~/utils/entorno-desarrollo'
 
 const sesion = useSessionStore()
 const gestion = useGestionSessionStore()
-const esDesarrollo = esEntornoDesarrollo()
-const backend = useBackendActivoStore()
-const usandoGestion = computed(() => (esDesarrollo || !!useRuntimeConfig().public.gestionApiBase) && backend.activo === 'gestion')
-const nombreUsuario = computed(() => usandoGestion.value ? [gestion.usuario?.nombre, gestion.usuario?.apellido_paterno, gestion.usuario?.apellido_materno].filter(Boolean).join(' ') : sesion.usuario?.nombre)
-const rolUsuario = computed(() => usandoGestion.value ? gestion.rol : sesion.usuario?.rol)
+
+const nombreUsuario = computed(() => {
+  if (gestion.usuario) {
+    return [
+      gestion.usuario.nombre,
+      gestion.usuario.apellido_paterno,
+      gestion.usuario.apellido_materno,
+    ].filter(Boolean).join(' ')
+  }
+
+  return sesion.usuario?.nombre
+})
+
+const rolUsuario = computed(() => sesion.usuario?.rol)
+
 const route = useRoute()
 const rutaCatalogo = (ruta: string) => ruta === '/biblioteca' || ruta === '/formatos-institucionales'
 const contraido = ref(rutaCatalogo(route.path))
-// Cerrar sesión pide confirmación: un clic sin querer no debe sacar a nadie.
+
 const confirmarSalida = ref(false)
 
-// Por debajo de `lg` (1024 px) el menú se contrae solo para dejar espacio al contenido;
-// al volver a una pantalla ancha se expande. El botón del encabezado sigue funcionando.
+// Recuperar el perfil completo utilizando la sesión principal.
+watch(() => sesion.token, async (token) => {
+  if (token && !gestion.usuario) {
+    try {
+      await gestion.cargarPerfil()
+    }
+    catch {
+      // Los módulos de Gestión permanecen restringidos
+      // si no se pudo confirmar el perfil.
+    }
+  }
+}, { immediate: true })
+
+// Adaptar el menú al tamaño de la pantalla.
 onMounted(() => {
   const pantallaChica = window.matchMedia('(max-width: 1023.98px)')
-  const ajustar = (e: { matches: boolean }) => { contraido.value = e.matches || rutaCatalogo(route.path) }
+  const ajustar = (e: { matches: boolean }) => {
+    contraido.value = e.matches || rutaCatalogo(route.path)
+  }
+
   ajustar(pantallaChica)
   pantallaChica.addEventListener('change', ajustar)
   onBeforeUnmount(() => pantallaChica.removeEventListener('change', ajustar))
 })
 
-const entradas = computed(() => usandoGestion.value
-  ? [
-      ...(gestion.rol === 'asesor' ? [{ etiqueta: 'Modalidades', ruta: '/modalidades', icono: 'i-lucide-briefcase-business', seccion: 'Estrategias y servicios' }] : []),
-      ...(puedeVerGestionDocumental(gestion.rol) ? [{ etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' }] : []),
-      ...(puedeVerGestionAuxiliar(gestion.rol) ? [{ etiqueta: 'Gestión Auxiliar', ruta: '/gestion-auxiliar', icono: 'i-lucide-users-round', seccion: 'Otros' }] : []),
-      ...(puedeAdministrarFormatos(gestion.rol) ? [{ etiqueta: 'Formatos institucionales', ruta: '/formatos-institucionales', icono: 'i-lucide-landmark', seccion: 'Otros' }] : []),
-      ...(puedeVerBiblioteca(gestion.rol) ? [{ etiqueta: 'Biblioteca', ruta: '/biblioteca', icono: 'i-lucide-book-open', seccion: 'Otros' }] : []),
-    ]
-  : (sesion.usuario ? menuPara(sesion.usuario.rol) : []))
-const ajustes = computed(() => entradas.value.find(e => e.seccion === SECCION_SISTEMA))
+// Unificar las entradas de navegación.
 
+
+const entradas = computed<EntradaMenu[]>(() => {
+  if (!sesion.usuario) return []
+
+  const rutasGestion = [
+    '/gestion-documental',
+    '/gestion-auxiliar',
+    '/formatos-institucionales',
+    '/biblioteca',
+  ]
+
+  return menuPara(sesion.usuario.rol).filter((entrada) => {
+    if (rutasGestion.includes(entrada.ruta)) {
+      return rutaGestionPermitida(gestion.rol, entrada.ruta)
+    }
+
+    return true
+  })
+})
+
+
+const ajustes = computed(() =>
+  entradas.value.find(e => e.seccion === SECCION_SISTEMA),
+)
+
+// Cerrar únicamente la sesión principal.
 function cerrarSesionActiva() {
-  if (usandoGestion.value) {
-    gestion.cerrarSesion()
-    backend.seleccionar('ninguno')
-    return navigateTo('/login')
-  }
-  if (esDesarrollo || useRuntimeConfig().public.gestionApiBase) backend.seleccionar('ninguno')
+  confirmarSalida.value = false
   return sesion.cerrarSesion()
 }
 
-// Las entradas de navegación, agrupadas por sección en el orden del menú.
+// Agrupar las entradas por sección.
 const secciones = computed(() => {
   const grupos: { titulo: string, entradas: EntradaMenu[] }[] = []
+
   for (const entrada of entradas.value.filter(e => e.seccion !== SECCION_SISTEMA)) {
     const grupo = grupos.find(g => g.titulo === entrada.seccion)
+
     if (grupo) grupo.entradas.push(entrada)
-    else grupos.push({ titulo: entrada.seccion, entradas: [entrada] })
+    else grupos.push({
+      titulo: entrada.seccion,
+      entradas: [entrada],
+    })
   }
+
   return grupos
 })
 
-const titulo = computed(() => (typeof route.meta.titulo === 'string' ? route.meta.titulo : ''))
-watch(() => route.path, ruta => { contraido.value = rutaCatalogo(ruta) || window.matchMedia('(max-width: 1023.98px)').matches })
+const titulo = computed(() =>
+  typeof route.meta.titulo === 'string' ? route.meta.titulo : '',
+)
+
+watch(() => route.path, ruta => {
+  contraido.value = rutaCatalogo(ruta)
+    || window.matchMedia('(max-width: 1023.98px)').matches
+})
 
 function activa(ruta: string) {
-  return ruta === '/' ? route.path === '/' : route.path === ruta || route.path.startsWith(`${ruta}/`)
+  return ruta === '/'
+    ? route.path === '/'
+    : route.path === ruta || route.path.startsWith(`${ruta}/`)
 }
 
 const claseEnlace = (ruta: string) => [
@@ -73,6 +122,7 @@ const claseEnlace = (ruta: string) => [
   contraido.value ? 'justify-center' : '',
 ]
 </script>
+
 
 <template>
   <div class="flex min-h-dvh bg-neutral-100">
@@ -232,7 +282,7 @@ const claseEnlace = (ruta: string) => [
           v-if="nombreUsuario"
           class="flex shrink-0 items-center gap-4"
         >
-          <CampanaAvisos v-if="!usandoGestion" />
+          <CampanaAvisos v-if="entradas.some(e => e.ruta === '/avisos')" />
           <div class="text-right">
             <p class="font-semibold leading-tight text-profundo-900">
               {{ nombreUsuario }}
@@ -240,7 +290,6 @@ const claseEnlace = (ruta: string) => [
             <span class="mt-0.5 inline-block rounded border border-profundo-500 px-2 text-xs capitalize text-profundo-500">
               {{ rolUsuario }}
             </span>
-            <p v-if="esDesarrollo" class="mt-1 text-xs text-neutral-600">{{ usandoGestion ? 'Backend de Gestión' : 'Backend original' }}</p>
           </div>
         </div>
       </header>

@@ -174,7 +174,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
   </div>
 
   <!-- Botones horizontales de ancho completo -->
-  <div class="mt-auto grid w-full grid-cols-2 gap-2">
+  <div class="mt-auto grid w-full grid-rows-1 gap-2">
     <UButton
       :to="`/modalidades/${cliente.id}`"
       icon="i-lucide-arrow-right"
