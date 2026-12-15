@@ -1,9 +1,10 @@
+
 import { useGestionApi } from '~/composables/useGestionApi'
 import type { CatalogosModalidades, DetalleClienteBackend, DetalleModalidadBackend, RespuestaClientes } from '~/types/modalidades-api'
 import { modalidadBackend } from '~/utils/modalidades-api'
 import type { ModalidadId } from '~/types/modalidades'
 
-// gestionApiBase incluye el prefijo /api, igual que el resto de Gestión.
+// La API unificada incluye el prefijo /api, igual que el resto de Gestión.
 const BASE = '/gestion/modalidades'
 export function useModalidadesApi() {
   const api = useGestionApi()

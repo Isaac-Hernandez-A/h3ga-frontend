@@ -74,6 +74,7 @@ export function useGestionAuxiliar() {
   let secuenciaDocumentos = 0
   let secuenciaFases = 0
   let montado = false
+  let temporizadorRecarga: ReturnType<typeof setTimeout> | undefined
 
   const esAsesor = computed(() => sesion.rol === 'asesor')
   const esAuxiliar = computed(() => sesion.rol === 'auxiliar administrativo')
@@ -670,13 +671,26 @@ export function useGestionAuxiliar() {
     return accionesTarea(sesion.rol, tarea.estatus)
   }
 
-  watch(() => [sesion.token, sesion.usuario?.id, sesion.rol], () => {
-    secuencia++
-    secuenciaDocumentos++
-    secuenciaFases++
-    limpiar()
-    if (montado) setTimeout(() => { void cargar() }, 0)
-  }, { flush: 'sync' })
+  
+watch(() => [sesion.token, sesion.usuario?.id, sesion.rol], () => {
+  secuencia++
+  secuenciaDocumentos++
+  secuenciaFases++
+  limpiar()
+
+  if (temporizadorRecarga !== undefined) {
+    clearTimeout(temporizadorRecarga)
+    temporizadorRecarga = undefined
+  }
+
+  if (montado) {
+    temporizadorRecarga = setTimeout(() => {
+      temporizadorRecarga = undefined
+      if (montado) void cargar()
+    }, 0)
+  }
+}, { flush: 'sync' })
+
 
   watch(auxiliarSeleccionadoId, () => {
     limpiarDocumentos()
@@ -697,12 +711,21 @@ export function useGestionAuxiliar() {
     montado = true
     void cargar()
   })
-  onBeforeUnmount(() => {
-    montado = false
-    secuencia++
-    secuenciaDocumentos++
-    secuenciaFases++
-  })
+  
+
+onBeforeUnmount(() => {
+  montado = false
+
+  if (temporizadorRecarga !== undefined) {
+    clearTimeout(temporizadorRecarga)
+    temporizadorRecarga = undefined
+  }
+
+  secuencia++
+  secuenciaDocumentos++
+  secuenciaFases++
+})
+
 
   return {
     // Estado principal
