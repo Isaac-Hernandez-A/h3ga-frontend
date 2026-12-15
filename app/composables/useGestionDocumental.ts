@@ -49,6 +49,7 @@ export function useGestionDocumental() {
   const cargado = ref(false)
   let secuencia = 0
   let montado = false
+  let temporizadorRecarga: ReturnType<typeof setTimeout> | undefined
 
   const esAuxiliar = computed(() => sesion.rol === 'auxiliar administrativo')
   // Solo las etapas que realmente tienen trabajo activo en algún cliente del alcance; se ordenan
@@ -294,17 +295,32 @@ if (!sesion.token || !sesion.verificarVigencia() || espera.bloqueado()) { estado
     }
   }
 
-  watch(() => [sesion.token, sesion.usuario?.id, sesion.rol], () => {
-    secuencia++
-    limpiarDatos()
-    secuenciaAfores++
-    afores.value = []
-    pagina.value = 1
-    etapaSeleccionada.value = ''
-    if (montado) {
-      setTimeout(() => { void cargar(); void cargarAfores() }, 0)
-    }
-  }, { flush: 'sync' })
+  
+watch(() => [sesion.token, sesion.usuario?.id, sesion.rol], () => {
+  secuencia++
+  limpiarDatos()
+  secuenciaAfores++
+  afores.value = []
+  pagina.value = 1
+  etapaSeleccionada.value = ''
+
+  if (temporizadorRecarga !== undefined) {
+    clearTimeout(temporizadorRecarga)
+    temporizadorRecarga = undefined
+  }
+
+  if (montado) {
+    temporizadorRecarga = setTimeout(() => {
+      temporizadorRecarga = undefined
+
+      if (montado) {
+        void cargar()
+        void cargarAfores()
+      }
+    }, 0)
+  }
+}, { flush: 'sync' })
+
 
   watch([busqueda, aforeId, fechaDesde, fechaHasta, etapaSeleccionada], () => {
     pagina.value = 1
@@ -323,7 +339,19 @@ if (!sesion.token || !sesion.verificarVigencia() || espera.bloqueado()) { estado
   }
 
   onMounted(() => { montado = true; void cargar(); void cargarAfores() })
-  onBeforeUnmount(() => { montado = false; secuencia++; secuenciaAfores++ })
+  
+  onBeforeUnmount(() => {
+  montado = false
+
+  if (temporizadorRecarga !== undefined) {
+    clearTimeout(temporizadorRecarga)
+    temporizadorRecarga = undefined
+  }
+
+  secuencia++
+  secuenciaAfores++
+})
+
 
   return {
     clientes,
