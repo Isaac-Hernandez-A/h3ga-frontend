@@ -81,11 +81,15 @@ export const useSessionStore = defineStore('session', () => {
 
   // Comprueba el reloj en el momento; limpia (sin navegar) si venció. Quien llama decide la redirección.
   function verificarVigencia(): boolean {
-    if (token.value === null) return false
-    if (estaVigente.value) return true
-    limpiar(MENSAJE_SESION_VENCIDA)
-    return false
+  if (token.value === null) return false
+
+  if (expiraEn.value !== null && Date.now() < expiraEn.value) {
+    return true
   }
+
+  limpiar(MENSAJE_SESION_VENCIDA)
+  return false
+}
 
   async function iniciarSesion(correo: string, contrasena: string) {
     const api = useApi()

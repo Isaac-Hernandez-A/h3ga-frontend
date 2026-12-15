@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useGestionAuxiliar } from '~/composables/useGestionAuxiliar'
 import type { DocumentoEnvioAuxiliar } from '~/types/gestion-auxiliar'
+import type { TareaAuxiliarGestion } from '~/types/gestion-auxiliar-api'
 import { mensajeErrorOperacion } from '~/utils/gestion-auxiliar'
 import AuxiliarResumenCard from '~/components/gestion-auxiliar/AuxiliarResumenCard.vue'
 import AuxiliarPanelClientes from '~/components/gestion-auxiliar/AuxiliarPanelClientes.vue'
@@ -9,6 +10,7 @@ import AuxiliarPanelDocumentos from '~/components/gestion-auxiliar/AuxiliarPanel
 import VincularAuxiliarModal from '~/components/gestion-auxiliar/VincularAuxiliarModal.vue'
 import AsignarClienteModal from '~/components/gestion-auxiliar/AsignarClienteModal.vue'
 import NuevaTareaModal from '~/components/gestion-auxiliar/NuevaTareaModal.vue'
+import EditarTareaModal from '~/components/gestion-auxiliar/EditarTareaModal.vue'
 import RevisarEnvioModal from '~/components/gestion-auxiliar/RevisarEnvioModal.vue'
 
 definePageMeta({ titulo: 'Gestión auxiliar' })
@@ -48,17 +50,41 @@ const {
   asignarCliente,
   cambiarActivoAsignacion,
   crearTarea,
-  revisarEnvio,
+editarTarea,
+eliminarTarea,
+revisarEnvio,
   descargarDocumento,
   cargarFasesCliente,
   segundosEspera,
   limiteActivo,
   guardarObservaciones,
+  
 } = useGestionAuxiliar()
 
 const modalVincular = ref(false)
 const modalAsignar = ref(false)
 const modalTarea = ref(false)
+const modalEditarTarea = ref(false)
+const tareaEditando = ref<TareaAuxiliarGestion | null>(null)
+
+const modalEliminarTarea = ref(false)
+const tareaEliminando = ref<TareaAuxiliarGestion | null>(null)
+const eliminandoTarea = ref(false)
+const errorEliminarTarea = ref('')
+
+const modalCancelarDocumento = ref(false)
+const documentoCancelando = ref<DocumentoEnvioAuxiliar | null>(null)
+const cancelandoDocumento = ref(false)
+const errorCancelarDocumento = ref('')
+
+const modalNoValidarDocumento = ref(false)
+const documentoNoValidando = ref<DocumentoEnvioAuxiliar | null>(null)
+const motivoNoValidacion = ref('')
+const noValidandoDocumento = ref(false)
+const errorNoValidacion = ref('')
+
+const validandoDocumento = ref(false)
+
 const revision = ref<DocumentoEnvioAuxiliar | null>(null)
 const observacionesAbiertas = ref(false)
 const guardandoObservaciones = ref(false)
@@ -108,6 +134,71 @@ function abrirNuevaTarea() {
   modalTarea.value = true
 }
 
+function abrirEditarTarea(tarea: TareaAuxiliarGestion) {
+  if (!esAsesor.value || limiteActivo()) return
+
+  if (
+    !['pendiente', 'en_proceso', 'correcciones'].includes(tarea.estatus)
+  ) return
+
+  tareaEditando.value = tarea
+  modalEditarTarea.value = true
+}
+
+function tareaActualizada() {
+  toast.add({
+    title: 'Tarea actualizada',
+    description: 'Los cambios se guardaron correctamente.',
+    color: 'success',
+  })
+}
+
+function abrirEliminarTarea(tarea: TareaAuxiliarGestion) {
+  if (!esAsesor.value || limiteActivo()) return
+
+  if (
+    !['pendiente', 'en_proceso', 'correcciones'].includes(tarea.estatus)
+  ) return
+
+  tareaEliminando.value = tarea
+  errorEliminarTarea.value = ''
+  modalEliminarTarea.value = true
+}
+
+async function confirmarEliminarTarea() {
+  const tarea = tareaEliminando.value
+
+  if (
+    !tarea ||
+    !esAsesor.value ||
+    eliminandoTarea.value ||
+    limiteActivo()
+  ) return
+
+  eliminandoTarea.value = true
+  errorEliminarTarea.value = ''
+
+  try {
+    await eliminarTarea(tarea.id)
+
+    modalEliminarTarea.value = false
+    tareaEliminando.value = null
+
+    toast.add({
+      title: 'Tarea eliminada',
+      description: 'La tarea se eliminó correctamente.',
+      color: 'success',
+    })
+  }
+  catch (e) {
+    errorEliminarTarea.value = mensajeErrorOperacion(e)
+  }
+  finally {
+    eliminandoTarea.value = false
+  }
+}
+
+
 function abrirRevision(documento: DocumentoEnvioAuxiliar) {
   if (!esAsesor.value) return
   revision.value = documento
@@ -154,9 +245,150 @@ async function guardarRevisionObservaciones(
   }
 }
 
+function abrirNoValidarDocumento(documento: DocumentoEnvioAuxiliar) {
+  if (
+    !esAsesor.value ||
+    limiteActivo() ||
+    noValidandoDocumento.value ||
+    documento.esFinal ||
+    documento.estado !== 'pendiente' ||
+    !documento.versionId
+  ) return
+
+  documentoNoValidando.value = documento
+  motivoNoValidacion.value = ''
+  errorNoValidacion.value = ''
+  modalNoValidarDocumento.value = true
+}
+
+async function confirmarNoValidarDocumento() {
+  const documento = documentoNoValidando.value
+
+  if (
+    !documento ||
+    !esAsesor.value ||
+    limiteActivo() ||
+    noValidandoDocumento.value ||
+    documento.esFinal ||
+    documento.estado !== 'pendiente' ||
+    !documento.versionId
+  ) return
+
+  const comentario = motivoNoValidacion.value.trim()
+
+  if (!comentario) {
+    errorNoValidacion.value = 'Escribe el motivo de la no validación.'
+    return
+  }
+
+  if (comentario.length > 4000) {
+    errorNoValidacion.value = 'El motivo no puede superar los 4000 caracteres.'
+    return
+  }
+
+  noValidandoDocumento.value = true
+  errorNoValidacion.value = ''
+
+  try {
+    await revisarEnvio(documento.id, 'no_validado', comentario)
+
+    modalNoValidarDocumento.value = false
+    documentoNoValidando.value = null
+    motivoNoValidacion.value = ''
+
+    toast.add({
+      title: 'Documento no validado',
+      description: 'El auxiliar podrá corregir el documento y enviar una nueva versión.',
+      color: 'success'
+    })
+  } catch (e) {
+    errorNoValidacion.value = mensajeErrorOperacion(e)
+  } finally {
+    noValidandoDocumento.value = false
+  }
+}
+
 async function validarDocumento(documento: DocumentoEnvioAuxiliar) {
-  if (!esAsesor.value) return
-  await revisarEnvio(documento.id, 'validado')
+  if (
+    !esAsesor.value ||
+    limiteActivo() ||
+    validandoDocumento.value ||
+    cancelandoDocumento.value ||
+    documento.esFinal ||
+    documento.estado !== 'pendiente' ||
+    !documento.versionId
+  ) return
+
+  validandoDocumento.value = true
+
+  try {
+    await revisarEnvio(documento.id, 'validado')
+
+    toast.add({
+      title: 'Documento validado',
+      description: 'El documento se validó correctamente.',
+      color: 'success',
+    })
+  }
+  catch (e) {
+    toast.add({
+      title: 'No se pudo validar el documento',
+      description: mensajeErrorOperacion(e),
+      color: 'error',
+    })
+  }
+  finally {
+    validandoDocumento.value = false
+  }
+}
+
+function abrirCancelarDocumento(documento: DocumentoEnvioAuxiliar) {
+  if (
+    !esAsesor.value ||
+    limiteActivo() ||
+    validandoDocumento.value ||
+    cancelandoDocumento.value ||
+    documento.esFinal ||
+    !['pendiente', 'no_validado'].includes(documento.estado)
+  ) return
+
+  documentoCancelando.value = documento
+  errorCancelarDocumento.value = ''
+  modalCancelarDocumento.value = true
+}
+
+async function confirmarCancelarDocumento() {
+  const documento = documentoCancelando.value
+
+  if (
+    !documento ||
+    !esAsesor.value ||
+    cancelandoDocumento.value ||
+    validandoDocumento.value ||
+    limiteActivo()
+  ) return
+
+  cancelandoDocumento.value = true
+  errorCancelarDocumento.value = ''
+
+  try {
+    await revisarEnvio(documento.id, 'cancelado')
+
+    modalCancelarDocumento.value = false
+    documentoCancelando.value = null
+
+    toast.add({
+      title: 'Documento cancelado',
+      description: 'El envío fue cancelado y su historial se conservó.',
+      color: 'success',
+    })
+  }
+  catch (e) {
+    errorCancelarDocumento.value = mensajeErrorOperacion(e)
+  }
+  finally {
+    cancelandoDocumento.value = false
+  }
 }
 
 async function descargar(documento: DocumentoEnvioAuxiliar) {
@@ -355,28 +587,32 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
             />
 
             <AuxiliarPanelTareas
-              v-else-if="pestana === 'tareas'"
-              :tareas="tareasSeleccionadas"
-              :fases-por-cliente="fasesPorCliente"
-              :puede-crear="esAsesor"
-              :bloqueado="limiteActivo()"
-              @nueva="abrirNuevaTarea"
-            />
+  v-else-if="pestana === 'tareas'"
+  :tareas="tareasSeleccionadas"
+  :fases-por-cliente="fasesPorCliente"
+  :puede-crear="esAsesor"
+  :bloqueado="limiteActivo() || eliminandoTarea"
+  @nueva="abrirNuevaTarea"
+  @editar="abrirEditarTarea"
+  @eliminar="abrirEliminarTarea"
+/>
 
             <AuxiliarPanelDocumentos
-              v-else
-              :documentos="documentos"
-              :estado="estadoDocumentos"
-              :error="errorDocumentos"
-              :parciales="documentosParciales"
-              :es-asesor="esAsesor"
-              :bloqueado="limiteActivo()"
-              :segundos-espera="segundosEspera"
-              :reintentar="cargarDocumentos"
-              :descargar="descargar"
-              @observaciones="abrirRevision"
-              @validar="validarDocumento"
-            />
+  v-else
+  :documentos="documentos"
+  :estado="estadoDocumentos"
+  :error="errorDocumentos"
+  :parciales="documentosParciales"
+  :es-asesor="esAsesor"
+  :bloqueado="limiteActivo() || cancelandoDocumento || validandoDocumento || noValidandoDocumento"
+  :segundos-espera="segundosEspera"
+  :reintentar="cargarDocumentos"
+  :descargar="descargar"
+  @observaciones="abrirRevision"
+  @validar="validarDocumento"
+  @cancelar="abrirCancelarDocumento"
+  @no-validar="abrirNoValidarDocumento"
+/>
           </div>
         </div>
       </div>
@@ -405,7 +641,233 @@ function cambiarPestana(valor: 'clientes' | 'tareas' | 'documentos') {
       :cargar-fases="cargarFasesCliente"
       :crear="crearTarea"
     />
+    <EditarTareaModal
+  v-model:open="modalEditarTarea"
+  :tarea="tareaEditando"
+  :bloqueado="limiteActivo()"
+  :cargar-fases="cargarFasesCliente"
+  :guardar="editarTarea"
+  @actualizada="tareaActualizada"
+/>
+<UModal
+  v-model:open="modalEliminarTarea"
+  title="Eliminar tarea"
+  :dismissible="!eliminandoTarea"
+  :close="!eliminandoTarea"
+>
+  <template #body>
+    <div class="space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="rounded-full bg-red-100 p-3">
+          <UIcon
+            name="i-lucide-trash-2"
+            class="size-6 text-red-600"
+          />
+        </div>
 
+        <div class="min-w-0">
+          <p class="font-medium text-profundo-900">
+            ¿Deseas eliminar esta tarea?
+          </p>
+
+          <p class="mt-1 break-words text-sm text-neutral-600">
+            {{ tareaEliminando?.titulo }}
+          </p>
+        </div>
+      </div>
+
+      <p class="text-sm text-neutral-600">
+        Esta acción no se puede deshacer. Solo se pueden
+        eliminar tareas que no tengan envíos documentales
+        asociados.
+      </p>
+
+      <p
+        v-if="errorEliminarTarea"
+        role="alert"
+        class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+      >
+        {{ errorEliminarTarea }}
+      </p>
+    </div>
+  </template>
+
+  <template #footer>
+    <div class="flex w-full justify-end gap-3">
+      <UButton
+        color="neutral"
+        variant="outline"
+        :disabled="eliminandoTarea"
+        @click="modalEliminarTarea = false"
+      >
+        Volver
+      </UButton>
+
+      <UButton
+        color="error"
+        icon="i-lucide-trash-2"
+        :loading="eliminandoTarea"
+        :disabled="limiteActivo() || !tareaEliminando"
+        data-accion="confirmar-eliminar-tarea"
+        @click="confirmarEliminarTarea"
+      >
+        Eliminar tarea
+      </UButton>
+    </div>
+  </template>
+</UModal>
+
+<UModal
+  v-model:open="modalCancelarDocumento"
+  title="Cancelar documento"
+  :dismissible="!cancelandoDocumento"
+  :close="!cancelandoDocumento"
+>
+  <template #body>
+    <div class="space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="rounded-full bg-red-100 p-3">
+          <UIcon
+            name="i-lucide-file-x"
+            class="size-6 text-red-600"
+          />
+        </div>
+
+        <div class="min-w-0">
+          <p class="font-medium text-profundo-900">
+            ¿Deseas cancelar este documento?
+          </p>
+
+          <p class="mt-1 break-words text-sm text-neutral-600">
+            {{ documentoCancelando?.nombreArchivo }}
+          </p>
+        </div>
+      </div>
+
+      <p class="text-sm text-neutral-600">
+        El envío quedará marcado como cancelado y no
+        podrá volver a editarse ni validarse.
+      </p>
+
+      <p class="text-sm text-neutral-600">
+        Los archivos, las versiones y las observaciones
+        anteriores se conservarán. La tarea relacionada
+        no será cancelada.
+      </p>
+
+      <p
+        v-if="errorCancelarDocumento"
+        role="alert"
+        class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+      >
+        {{ errorCancelarDocumento }}
+      </p>
+    </div>
+  </template>
+
+  <template #footer>
+    <div class="flex w-full justify-end gap-3">
+      <UButton
+        color="neutral"
+        variant="outline"
+        :disabled="cancelandoDocumento"
+        @click="modalCancelarDocumento = false"
+      >
+        Volver
+      </UButton>
+
+      <UButton
+        color="error"
+        icon="i-lucide-x"
+        :loading="cancelandoDocumento"
+        :disabled="limiteActivo() || !documentoCancelando"
+        data-accion="confirmar-cancelar-documento"
+        @click="confirmarCancelarDocumento"
+      >
+        Cancelar documento
+      </UButton>
+    </div>
+  </template>
+</UModal>
+<UModal
+  v-model:open="modalNoValidarDocumento"
+  title="No validar documento"
+  description="Indica las correcciones que debe realizar el auxiliar."
+  :dismissible="!noValidandoDocumento"
+  :close="!noValidandoDocumento"
+>
+  <template #body>
+    <div class="space-y-4">
+      <div class="rounded-lg bg-neutral-100 p-3">
+        <p class="text-sm text-neutral-500">
+          Documento seleccionado
+        </p>
+
+        <p class="font-semibold text-profundo-700">
+          {{ documentoNoValidando?.titulo }}
+        </p>
+
+        <p class="text-sm text-neutral-600">
+          {{ documentoNoValidando?.nombreArchivo }}
+        </p>
+      </div>
+
+      <p class="text-sm text-neutral-600">
+        El documento quedará como No validado.
+        El auxiliar podrá corregirlo y enviar una nueva versión.
+      </p>
+
+      <UFormField
+        label="Motivo de la no validación"
+        required
+      >
+        <UTextarea
+          v-model="motivoNoValidacion"
+          placeholder="Describe las correcciones necesarias..."
+          :rows="5"
+          :maxlength="4000"
+          :disabled="noValidandoDocumento"
+          class="w-full"
+        />
+      </UFormField>
+
+      <p class="text-right text-xs text-neutral-500">
+        {{ motivoNoValidacion.length }}/4000 caracteres
+      </p>
+
+      <p
+        v-if="errorNoValidacion"
+        role="alert"
+        class="text-sm text-red-600"
+      >
+        {{ errorNoValidacion }}
+      </p>
+    </div>
+  </template>
+
+  <template #footer>
+    <div class="flex w-full justify-end gap-2">
+      <UButton
+        color="neutral"
+        variant="outline"
+        :disabled="noValidandoDocumento"
+        @click="modalNoValidarDocumento = false"
+      >
+        Volver
+      </UButton>
+
+      <UButton
+        color="warning"
+        icon="i-lucide-circle-x"
+        :loading="noValidandoDocumento"
+        :disabled="!motivoNoValidacion.trim() || noValidandoDocumento || limiteActivo()"
+        @click="confirmarNoValidarDocumento"
+      >
+        No validar documento
+      </UButton>
+    </div>
+  </template>
+</UModal>
     <RevisarEnvioModal
   v-model:open="revisionAbierta"
   :documento="revision"

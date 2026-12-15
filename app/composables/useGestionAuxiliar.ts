@@ -20,6 +20,7 @@ import type {
   EstatusTareaAuxiliar,
   TareaAuxiliarGestion,
   UsuarioAuxiliarGestion,
+  AccionRevisionEnvio,
 } from '~/types/gestion-auxiliar-api'
 import type {
   AuxiliarResumen,
@@ -502,7 +503,69 @@ export function useGestionAuxiliar() {
       registrarOperacion(e)
     }
   }
+  async function editarTarea(
+    tareaId: string,
+    cambios: {
+      titulo?: string
+      instrucciones?: string
+      etapa_tramite_id?: string | null
+    },
+  ) {
+    if (!esAsesor.value) {
+      throw new ApiError(403, 'Solo el asesor puede editar tareas.')
+    }
 
+    if (espera.bloqueado()) {
+      throw new ApiError(429, 'Se alcanzó el límite de solicitudes.')
+    }
+
+    const payload = {
+      ...(cambios.titulo !== undefined
+        ? { titulo: cambios.titulo.trim() }
+        : {}),
+      ...(cambios.instrucciones !== undefined
+        ? { instrucciones: cambios.instrucciones.trim() }
+        : {}),
+      ...(cambios.etapa_tramite_id !== undefined
+        ? { etapa_tramite_id: cambios.etapa_tramite_id }
+        : {}),
+    }
+
+    if (!Object.keys(payload).length) {
+      throw new ApiError(400, 'No hay cambios para guardar.')
+    }
+
+    try {
+      await api.patch(
+        `/gestion/auxiliares/tareas/${tareaId}`,
+        payload,
+      )
+
+      await cargar()
+    }
+    catch (e) {
+      registrarOperacion(e)
+    }
+  }
+
+  async function eliminarTarea(tareaId: string) {
+    if (!esAsesor.value) {
+      throw new ApiError(403, 'Solo el asesor puede eliminar tareas.')
+    }
+
+    if (espera.bloqueado()) {
+      throw new ApiError(429, 'Se alcanzó el límite de solicitudes.')
+    }
+
+    try {
+      await api.delete(`/gestion/auxiliares/tareas/${tareaId}`)
+
+      await cargar()
+    }
+    catch (e) {
+      registrarOperacion(e)
+    }
+  }
   async function cambiarEstadoTarea(tareaId: string, estatus: EstatusTareaAuxiliar) {
     if (!esAsesor.value && !esAuxiliar.value) throw new ApiError(403, 'Rol sin acceso a tareas.')
     if (espera.bloqueado()) throw new ApiError(429, 'Se alcanzó el límite de solicitudes.')
@@ -515,56 +578,85 @@ export function useGestionAuxiliar() {
     }
   }
 
-  async function revisarEnvio(envioId: string, resultado: 'validado' | 'no_validado', comentario?: string) {
-    if (!esAsesor.value) throw new ApiError(403, 'Solo el asesor puede revisar documentos.')
-    if (espera.bloqueado()) throw new ApiError(429, 'Se alcanzó el límite de solicitudes.')
+  async function revisarEnvio(
+    envioId: string,
+    resultado: AccionRevisionEnvio,
+    comentario?: string,
+  ) {
+    if (!esAsesor.value) {
+      throw new ApiError(403, 'Solo el asesor puede revisar documentos.')
+    }
+
+    if (espera.bloqueado()) {
+      throw new ApiError(429, 'Se alcanzó el límite de solicitudes.')
+    }
+
     try {
-      await api.patch(`/gestion/auxiliares/envios/${envioId}/revision`, {
-        resultado,
-        ...(resultado === 'no_validado' ? { comentario: comentario?.trim() ?? '' } : {}),
-      })
+      if (resultado === 'cancelado') {
+        await api.patch(
+          `/gestion/auxiliares/envios/${envioId}/revision`,
+          { resultado: 'cancelado' },
+        )
+      }
+      else if (resultado === 'no_validado') {
+        await api.patch(
+          `/gestion/auxiliares/envios/${envioId}/revision`,
+          {
+            resultado: 'no_validado',
+            comentario: comentario?.trim() ?? '',
+          },
+        )
+      }
+      else {
+        await api.patch(
+          `/gestion/auxiliares/envios/${envioId}/revision`,
+          { resultado: 'validado' },
+        )
+      }
+
       await cargar()
     }
     catch (e) {
       registrarOperacion(e)
     }
   }
+
   async function guardarObservaciones(
-  envioId: string,
-  comentario: string
-) {
-  if (!esAsesor.value) {
-    throw new ApiError(
-      403,
-      'Solo el asesor puede guardar observaciones.'
-    )
-  }
+    envioId: string,
+    comentario: string
+  ) {
+    if (!esAsesor.value) {
+      throw new ApiError(
+        403,
+        'Solo el asesor puede guardar observaciones.'
+      )
+    }
 
-  if (espera.bloqueado()) {
-    throw new ApiError(
-      429,
-      'Se alcanzó el límite de solicitudes.'
-    )
-  }
+    if (espera.bloqueado()) {
+      throw new ApiError(
+        429,
+        'Se alcanzó el límite de solicitudes.'
+      )
+    }
 
-  try {
-    const respuesta = await api.patch<{
-      id: string
-      comentario: string
-    }>(
-      `/gestion/auxiliares/envios/${envioId}/observaciones`,
-      {
-        comentario: comentario.trim(),
-      }
-    )
+    try {
+      const respuesta = await api.patch<{
+        id: string
+        comentario: string
+      }>(
+        `/gestion/auxiliares/envios/${envioId}/observaciones`,
+        {
+          comentario: comentario.trim(),
+        }
+      )
 
-    return respuesta
+      return respuesta
+    }
+    catch (e) {
+      espera.registrar(e)
+      throw e
+    }
   }
-  catch (e) {
-    espera.registrar(e)
-    throw e
-  }
-}
 
   async function descargarDocumento(versionId: string, nombre: string) {
     if (!UUID.test(versionId)) throw new ApiError(400, 'La versión del documento no es válida.')
@@ -667,6 +759,8 @@ export function useGestionAuxiliar() {
     descargarDocumento,
     opcionesTarea,
     fasesDeCliente,
+editarTarea,
+eliminarTarea,
     segundosEspera: espera.segundos,
     limiteActivo: espera.bloqueado,
     guardarObservaciones,

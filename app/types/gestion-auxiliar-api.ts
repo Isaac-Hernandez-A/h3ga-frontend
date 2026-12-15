@@ -3,6 +3,7 @@
 
 export type EstatusTareaAuxiliar = 'pendiente' | 'en_proceso' | 'en_revision' | 'correcciones' | 'validada' | 'cancelada'
 export type ResultadoRevisionEnvio = 'validado' | 'no_validado'
+export type AccionRevisionEnvio = ResultadoRevisionEnvio | 'cancelado'
 
 // GET /gestion/auxiliares/disponibles
 export interface UsuarioAuxiliarGestion {

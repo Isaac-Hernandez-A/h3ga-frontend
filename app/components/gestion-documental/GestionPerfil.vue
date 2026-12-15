@@ -110,9 +110,7 @@ async function copiar(valor: string | null | undefined) {
 </script>
 
 <template>
-  <aside data-perfil class="min-w-0 rounded-xl bg-white p-5 shadow-sm
-         grid grid-cols-1 gap-5
-         desktop:col-span-4">
+  <aside data-perfil class="min-w-0 rounded-xl bg-white p-5 shadow-sm grid grid-cols-1 gap-5 desktop:col-span-4">
     <h2 class="flex items-center gap-2 font-display text-2xl font-semibold text-profundo-700">
       <UIcon name="i-lucide-smile" class="size-7" />
       Datos del cliente

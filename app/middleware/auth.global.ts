@@ -1,28 +1,61 @@
+
 import { rutaPermitida } from '~/utils/permisos'
-import { rutaGestionPermitida, puedeVerGestionDocumental } from '~/utils/permisos-gestion'
-import { useBackendActivoStore } from '~/stores/backend-activo'
+import { rutaGestionPermitida } from '~/utils/permisos-gestion'
 import { useGestionSessionStore } from '~/stores/gestion-session'
-import { esEntornoDesarrollo } from '~/utils/entorno-desarrollo'
 
-// Sin sesión: todo va a /login. Con sesión: /login y las rutas que el rol no tiene van al inicio ('/'),
-// que cualquier rol puede ver, así que nunca hay un bucle de redirecciones.
-export default defineNuxtRouteMiddleware((to) => {
-  const backend = useBackendActivoStore()
-  if (esEntornoDesarrollo() && backend.activo === 'gestion') {
-    const gestion = useGestionSessionStore()
-    const autorizado = gestion.verificarVigencia() && puedeVerGestionDocumental(gestion.rol)
-    if (!autorizado) return to.path === '/login' ? undefined : navigateTo('/login')
-    if (to.path === '/login' || !rutaGestionPermitida(gestion.rol, to.path)) return navigateTo('/gestion-documental')
-    return
-  }
-  if (esEntornoDesarrollo() && backend.activo === 'ninguno') return to.path === '/login' ? undefined : navigateTo('/login')
+export default defineNuxtRouteMiddleware(async (to) => {
   const sesion = useSessionStore()
-  const hayRol = sesion.verificarVigencia() ? sesion.usuario?.rol : undefined
+  const gestion = useGestionSessionStore()
 
+  const hayRol = sesion.verificarVigencia()
+    ? sesion.usuario?.rol
+    : undefined
+
+  // Sin sesión válida.
   if (!hayRol) {
-    return to.path === '/login' ? undefined : navigateTo('/login')
+    return to.path === '/login'
+      ? undefined
+      : navigateTo('/login')
   }
-  if (to.path === '/login' || !rutaPermitida(hayRol, to.path)) {
+
+  // Evitar volver al login con una sesión activa.
+  if (to.path === '/login') {
     return navigateTo('/')
+  }
+
+  // Validar los permisos generales.
+  if (!rutaPermitida(hayRol, to.path)) {
+    return navigateTo('/')
+  }
+
+  // Rutas que requieren permisos específicos de Gestión.
+  const esRutaGestion = [
+    '/gestion-documental',
+    '/gestion-auxiliar',
+    '/formatos-institucionales',
+    '/biblioteca',
+  ].some(ruta =>
+    to.path === ruta || to.path.startsWith(`${ruta}/`),
+  )
+
+  if (esRutaGestion) {
+    try {
+      if (!gestion.usuario) {
+        await gestion.cargarPerfil()
+      }
+
+      if (!sesion.verificarVigencia()) {
+        return navigateTo('/login')
+      }
+
+      if (!rutaGestionPermitida(gestion.rol, to.path)) {
+        return navigateTo('/')
+      }
+    }
+    catch {
+      return navigateTo(
+        sesion.verificarVigencia() ? '/' : '/login',
+      )
+    }
   }
 })

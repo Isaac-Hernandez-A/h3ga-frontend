@@ -17,6 +17,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   observaciones: [documento: DocumentoEnvioAuxiliar]
   validar: [documento: DocumentoEnvioAuxiliar]
+  cancelar: [documento: DocumentoEnvioAuxiliar]
+  noValidar: [documento: DocumentoEnvioAuxiliar]
 }>()
 const busqueda = ref('')
 const filtro = ref<'todos' | 'cancelada' | 'validada' | 'en_proceso'>('todos')
@@ -28,10 +30,44 @@ const opcionesEstado = [
   { label: 'Validada', value: 'validada' },
   { label: 'En proceso', value: 'en_proceso' },
 ]
-function estadoVisual(documento: DocumentoEnvioAuxiliar): 'cancelada' | 'validada' | 'en_proceso' {
-  if (documento.estado === 'validado') return 'validada'
-  if (documento.estatusNombre.toLocaleLowerCase('es').includes('cancel')) return 'cancelada'
+function estadoVisual(
+  documento: DocumentoEnvioAuxiliar,
+): 'cancelada' | 'validada' | 'en_proceso' {
+  if (
+    documento.estado === 'cancelado' ||
+    documento.estatusNombre.toLocaleLowerCase('es').includes('cancel')
+  ) {
+    return 'cancelada'
+  }
+
+  if (documento.estado === 'validado') {
+    return 'validada'
+  }
+
   return 'en_proceso'
+}
+function puedeCancelar(documento: DocumentoEnvioAuxiliar): boolean {
+  return (
+    props.esAsesor &&
+    !documento.esFinal &&
+    (
+      documento.estado === 'pendiente' ||
+      documento.estado === 'no_validado'
+    )
+  )
+}
+
+function puedeValidar(documento: DocumentoEnvioAuxiliar): boolean {
+  return (
+    props.esAsesor &&
+    !documento.esFinal &&
+    documento.estado === 'pendiente' &&
+    documento.versionId !== null
+  )
+}
+
+function puedeAñadirObservaciones(documento: DocumentoEnvioAuxiliar): boolean {
+  return puedeValidar(documento)
 }
 
 function tieneObservaciones(
@@ -127,13 +163,27 @@ async function descargarArchivo(documento: DocumentoEnvioAuxiliar) {
             <td class="wrap-break-words py-3 pr-4 text-neutral-700">{{ documento.fase ?? 'Sin fase' }}</td>
             <td class="py-3 pr-4"><UBadge :color="estadoVisual(documento) === 'validada' ? 'success' : estadoVisual(documento) === 'cancelada' ? 'error' : 'warning'" variant="subtle">{{ estadoVisual(documento) === 'validada' ? 'Validada' : estadoVisual(documento) === 'cancelada' ? 'Cancelada' : 'En proceso' }}</UBadge></td>
             <td class="py-3"><div v-if="props.esAsesor" class="flex flex-wrap justify-end gap-2">
-              <UButton size="xs" color="error" variant="outline" icon="i-lucide-x" disabled title="El backend no expone una operación de cancelación">Cancelar</UButton>
-              <UButton
+            <UButton
+  size="xs"
+  color="error"
+  variant="outline"
+  icon="i-lucide-x"
+  :disabled="props.bloqueado || !puedeCancelar(documento)"
+  :data-accion="`cancelar-documento-${documento.id}`"
+  @click="emit('cancelar', documento)"
+>
+  Cancelar
+</UButton>
+<!--UButton
   size="xs"
   color="warning"
   variant="outline"
   icon="i-lucide-message-square-text"
-  :disabled="props.bloqueado"
+  :disabled="
+    props.bloqueado ||
+    (!puedeAñadirObservaciones(documento) &&
+      !tieneObservaciones(documento))
+  "
   :data-accion="`observaciones-${documento.id}`"
   @click="emit('observaciones', documento)"
 >
@@ -142,9 +192,30 @@ async function descargarArchivo(documento: DocumentoEnvioAuxiliar) {
       ? 'Ver observaciones'
       : 'Añadir observaciones'
   }}
+</UButton-->
+<UButton
+  size="xs"
+  color="warning"
+  variant="outline"
+  icon="i-lucide-circle-x"
+  :disabled="props.bloqueado || !puedeValidar(documento)"
+  :data-accion="`no-validar-documento-${documento.id}`"
+  @click="emit('noValidar', documento)"
+>
+  No validar
 </UButton>
-              <UButton v-if="estadoVisual(documento) === 'en_proceso'" size="xs" color="success" variant="outline" icon="i-lucide-check" :disabled="props.bloqueado" :data-accion="`validar-documento-${documento.id}`" @click="emit('validar', documento)">Validar</UButton>
-            </div>
+<UButton
+  size="xs"
+  color="success"
+  variant="outline"
+  icon="i-lucide-check"
+  :disabled="props.bloqueado || !puedeValidar(documento)"
+  :data-accion="`validar-documento-${documento.id}`"
+  @click="emit('validar', documento)"
+>
+  Validar
+</UButton>
+</div>
           </td>
           </tr>
         </tbody>

@@ -26,11 +26,9 @@ const soloLectura = computed(() => {
   if (!documento) return true
 
   return (
-    documento.estado === 'validado' ||
-    documento.estado === 'no_validado' ||
-    documento.estatusNombre
-      .toLocaleLowerCase('es')
-      .includes('cancel')
+    documento.esFinal ||
+    documento.estado !== 'pendiente' ||
+    !documento.versionId
   )
 })
 
