@@ -9,7 +9,8 @@ const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 mockNuxtImport('navigateTo', () => navigateToMock)
 // $fetch es un auto-import de Nuxt: se redirige al stub global que instala stubFetch().
 mockNuxtImport('$fetch', () => (...args: unknown[]) => (globalThis as unknown as { $fetch: (...a: unknown[]) => unknown }).$fetch(...args))
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+const { toastClear } = vi.hoisted(() => ({ toastClear: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: vi.fn(), clear: toastClear }))
 
 async function abrirLogin() {
   const wrapper = await mountSuspended(LoginPage)
@@ -73,6 +74,48 @@ describe('Pantalla de login', () => {
     expect(wrapper.text()).toContain('Correo o contraseña incorrectos.')
     expect(navigateToMock).not.toHaveBeenCalledWith('/')
     expect(useSessionStore().token).toBeNull()
+  })
+
+  it('muestra "Demasiados intentos" cuando el login responde 429', async () => {
+    stubFetch(() => Promise.reject(errorHttp(429, { statusCode: 429, message: 'ThrottlerException: Too Many Requests' })))
+    const { wrapper, correo, contrasena, enviar } = await abrirLogin()
+
+    await correo.setValue('ana@ejemplo.com')
+    await contrasena.setValue('equivocada')
+    await enviar()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Demasiados intentos. Espera un minuto e inténtalo de nuevo.')
+    expect(wrapper.text()).not.toContain('ThrottlerException')
+    expect(useSessionStore().token).toBeNull()
+  })
+
+  it('muestra el mensaje del backend cuando el login responde 403', async () => {
+    stubFetch(() => Promise.reject(errorHttp(403, { message: 'Tu rol no tiene acceso a Ruta.' })))
+    const { wrapper, correo, contrasena, enviar } = await abrirLogin()
+
+    await correo.setValue('fin@ejemplo.com')
+    await contrasena.setValue('secreta123')
+    await enviar()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Tu rol no tiene acceso a Ruta.')
+    // Un solo mensaje: se retira el aviso genérico «Sin permiso» que lanza useApi.
+    expect(toastClear).toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('No se pudo iniciar sesión')
+    expect(useSessionStore().token).toBeNull()
+  })
+
+  it('un 403 sin mensaje del backend cae en el aviso genérico', async () => {
+    stubFetch(() => Promise.reject(errorHttp(403, {})))
+    const { wrapper, correo, contrasena, enviar } = await abrirLogin()
+
+    await correo.setValue('fin@ejemplo.com')
+    await contrasena.setValue('secreta123')
+    await enviar()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No se pudo iniciar sesión. Inténtalo de nuevo.')
   })
 
   it('con credenciales válidas inicia sesión y va al inicio', async () => {

@@ -54,6 +54,8 @@ const ACCIONES_POR_ROL = {
   'documentos.subir': ['asesor', 'auxiliar'],
   'documentos.revisar': ['asesor', 'auxiliar'],
   'agenda.escribir': ['asesor'],
+  // Marcar avisos como atendidos: el Asesor y el Auxiliar; el Supervisor solo los ve.
+  'avisos.atender': ['asesor', 'auxiliar'],
   'reportes.ver': ['asesor', 'supervisor'],
   'usuarios.administrar': ['supervisor'],
 } as const satisfies Record<string, readonly Rol[]>

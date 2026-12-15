@@ -25,6 +25,10 @@ const eliminarAbierto = computed({
   set: v => { if (!v) eliminar.value = null },
 })
 
+// PENDIENTE DE BACKEND: DELETE /gestion/documental/envios/{id} no existe (responde 404 «Cannot DELETE»).
+// Mientras tanto el botón «Eliminar documento» de la tabla de envíos no se muestra. Al agregar la ruta, pon esto en true.
+const ELIMINAR_ENVIO_DISPONIBLE = false
+
 const eliminacionEnvioAbierta = ref(false)
 const envioAEliminar = ref<{ id: string; nombre: string } | null>(null)
 
@@ -1017,6 +1021,7 @@ v-else-if="estadoDetalle === 'error' || estadoInstitucional === 'error'" role="a
       @click="descargarVersion(row.original.versionId, row.original.nombre)"
     />
     <UButton
+  v-if="ELIMINAR_ENVIO_DISPONIBLE"
   icon="i-lucide-trash-2"
   color="error"
   variant="ghost"

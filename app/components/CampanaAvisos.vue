@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ApiError } from '~/utils/api-error'
 import { hora12 } from '~/utils/agenda'
 import { agruparAvisosCampana, textoVencimientoAviso } from '~/utils/avisos'
 import { hoyISO } from '~/utils/fechas'
@@ -10,7 +9,6 @@ const HORA_MS = 60 * 60 * 1000
 const DURACION_MOVIMIENTO_MS = 1800
 
 const route = useRoute()
-const toast = useToast()
 const avisos = useAvisosStore()
 const preferencias = usePreferenciasStore()
 
@@ -18,7 +16,6 @@ const raiz = useTemplateRef<HTMLElement>('raiz')
 const abierta = ref(false)
 const pestana = ref<'hoy' | 'semana'>('hoy')
 const moviendo = ref(false)
-const atendiendo = ref<string | null>(null)
 
 // "Hoy" se recalcula al abrir la campana (la sesión puede durar abierta de un día para otro).
 const hoy = ref(hoyISO())
@@ -58,7 +55,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', alPulsarFuera)
   document.removeEventListener('keydown', alTeclear)
 })
-watch(() => route.path, () => {
+// También al cambiar solo el aviso elegido (/avisos?aviso=ID estando ya en Avisos).
+watch(() => route.fullPath, () => {
   abierta.value = false
   void avisos.cargar()
 })
@@ -66,20 +64,6 @@ watch(() => route.path, () => {
 function alternar() {
   hoy.value = hoyISO()
   abierta.value = !abierta.value
-}
-
-async function atender(id: string) {
-  atendiendo.value = id
-  try {
-    await avisos.atender(id)
-  }
-  catch (error) {
-    if (!(error instanceof ApiError)) throw error
-    // Sin conexión o sin permiso: useApi ya avisó. Un 404 es un aviso que ya no existe.
-    if (error.status === 404) void avisos.cargar()
-    else if (error.status !== 0 && error.status !== 403) toast.add({ title: 'No se pudo atender el aviso', color: 'error' })
-  }
-  atendiendo.value = null
 }
 
 const fechaDe = (a: { fecha_compromiso: string }) => a.fecha_compromiso.slice(0, 10)
@@ -160,8 +144,13 @@ const etiqueta = computed(() => (avisos.pendientes === 0 ? 'Avisos' : `${avisos.
           v-for="a in visibles"
           :key="a.id"
           data-aviso-campana
-          class="flex items-start gap-3 px-4 py-3"
         >
+          <NuxtLink
+            :to="{ path: '/avisos', query: { aviso: a.id } }"
+            data-aviso-enlace
+            :aria-label="`Ver el aviso de ${a.cliente_nombre}: ${a.titulo}`"
+            class="flex items-start gap-3 px-4 py-3 hover:bg-marca-50 focus-visible:bg-marca-50"
+          >
           <span class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-marca-100">
             <UIcon
               :name="a.tipo === 'cita' ? 'i-lucide-calendar-clock' : 'i-lucide-file-clock'"
@@ -184,17 +173,7 @@ const etiqueta = computed(() => (avisos.pendientes === 0 ? 'Avisos' : `${avisos.
               :class="claseVencimiento(fechaDe(a))"
             >{{ textoVencimientoAviso(fechaDe(a), hoy) }}</span>
           </div>
-          <UButton
-            data-accion="atender-aviso"
-            size="xs"
-            color="neutral"
-            variant="outline"
-            :loading="atendiendo === a.id"
-            :aria-label="`Atender el aviso de ${a.cliente_nombre}`"
-            @click="atender(a.id)"
-          >
-            Atender
-          </UButton>
+          </NuxtLink>
         </li>
       </ul>
 

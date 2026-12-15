@@ -9,8 +9,10 @@ definePageMeta({ layout: 'auth' })
 const inputBase = 'rounded-none border-b-2 border-neutral-500 px-1 !text-black caret-black placeholder:text-neutral-500 focus:border-marca-600 focus:outline-none focus-visible:border-marca-600 focus-visible:outline-none focus-visible:ring-0'
 
 const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.'
+const MENSAJE_DEMASIADOS_INTENTOS = 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.'
 
 const sesion = useSessionStore()
+const toast = useToast()
 const estado = reactive({ correo: '', contrasena: '' })
 const verContrasena = ref(false)
 const enviando = ref(false)
@@ -37,8 +39,18 @@ async function entrar() {
     await navigateTo('/')
   }
   catch (error) {
+    if (error instanceof ApiError && error.status === 403) toast.clear()
     if (error instanceof ApiError && error.status === 401) {
       errorGeneral.value = MENSAJE_CREDENCIALES
+    }
+    // Límite de intentos del backend.
+    else if (error instanceof ApiError && error.status === 429) {
+      errorGeneral.value = MENSAJE_DEMASIADOS_INTENTOS
+    }
+    // 403 (p. ej. un rol sin acceso a Ruta): se muestra el motivo que da el backend. useApi ya lanzó un aviso
+    // genérico de «Sin permiso»; se retira para que el usuario vea un solo mensaje.
+    else if (error instanceof ApiError && error.status === 403 && error.mensaje && error.mensaje !== `Error ${error.status}`) {
+      errorGeneral.value = error.mensaje
     }
     else if (!(error instanceof ApiError && error.status === 0)) {
       errorGeneral.value = 'No se pudo iniciar sesión. Inténtalo de nuevo.'

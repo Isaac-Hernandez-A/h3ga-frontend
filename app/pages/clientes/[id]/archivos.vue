@@ -108,11 +108,11 @@ async function verArchivo(documento: DocumentoCliente) {
   }
 }
 
-// Revisar un documento (Auxiliar y Supervisor): estatus, observaciones y número de referencia.
+// Revisar un documento (Auxiliar y Supervisor): estatus y observaciones (el folio es de solo lectura).
 const puedeRevisar = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'documentos.revisar') : false))
 const revisando = ref<DocumentoCliente | null>(null)
 const revisionAbierta = computed({ get: () => revisando.value !== null, set: (v) => { if (!v) revisando.value = null } })
-const revision = reactive({ estatus: 'por_confirmar', observaciones: '', numero_referencia: '' })
+const revision = reactive({ estatus: 'por_confirmar', observaciones: '' })
 const errorRevision = ref<string | null>(null)
 const errorObservaciones = ref<string | null>(null)
 const guardandoRevision = ref(false)
@@ -120,7 +120,6 @@ const guardandoRevision = ref(false)
 function abrirRevision(d: DocumentoCliente) {
   revision.estatus = d.estatus
   revision.observaciones = d.observaciones ?? ''
-  revision.numero_referencia = d.numero_referencia ?? ''
   errorRevision.value = null
   errorObservaciones.value = null
   revisando.value = d
@@ -132,7 +131,6 @@ const cambiosRevision = computed(() => {
   if (!d) return c
   if (revision.estatus !== d.estatus) c.estatus = revision.estatus
   if (revision.observaciones.trim() !== (d.observaciones ?? '')) c.observaciones = revision.observaciones.trim()
-  if (revision.numero_referencia.trim() !== (d.numero_referencia ?? '')) c.numero_referencia = revision.numero_referencia.trim()
   return c
 })
 
@@ -155,6 +153,31 @@ async function guardarRevision() {
   }
   finally {
     guardandoRevision.value = false
+  }
+}
+
+// Marcar como recibido (asesor dueño o auxiliar con autorización): el backend responde 403 a los demás y 409 con el cliente pausado.
+const marcando = ref<string | null>(null)
+const errorRecibido = ref<string | null>(null)
+const tiposRecibidos = computed(() => [...new Set(documentos.value.filter(d => d.estatus === 'si').map(d => d.tipo_documento_id))])
+
+async function marcarRecibido(documento: DocumentoCliente) {
+  errorRecibido.value = null
+  marcando.value = documento.id
+  try {
+    const actualizado = await docs.marcarRecibido(id, documento.id)
+    documentos.value = documentos.value.map(x => (x.id === actualizado.id ? actualizado : x))
+  }
+  catch (e) {
+    if (!(e instanceof ApiError)) throw e
+    // Sin conexión ya lo avisó useApi.
+    if (e.status === 403) errorRecibido.value = 'Solo el asesor dueño del cliente y el auxiliar con autorización pueden marcar documentos como recibidos.'
+    else if (e.status === 409) errorRecibido.value = 'El cliente está pausado: reactívalo para poder marcar documentos como recibidos.'
+    else if (e.status === 404) errorRecibido.value = 'El documento ya no existe o no pertenece a este cliente. Actualiza la lista.'
+    else if (e.status !== 0) errorRecibido.value = 'No se pudo marcar el documento como recibido. Inténtalo de nuevo.'
+  }
+  finally {
+    marcando.value = null
   }
 }
 
@@ -245,7 +268,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
         :eventos="eventos"
       />
 
-      <div class="space-y-5">
+      <div class="min-w-0 space-y-5">
         <div class="rounded-2xl bg-white p-6 shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -278,7 +301,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
               v-model.number="filtroTipo"
               name="filtro-tipo"
               aria-label="Filtrar por tipo de documento"
-              class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              class="max-w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
             >
               <option value="">
                 Tipo de documento
@@ -363,8 +386,16 @@ async function alSubirse(nuevo: DocumentoCliente) {
           >
             No hay documentos que coincidan con los filtros.
           </p>
+          <template v-else>
+            <p
+              v-if="errorRecibido"
+              role="alert"
+              data-error-recibido
+              class="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            >
+              {{ errorRecibido }}
+            </p>
           <div
-            v-else
             class="overflow-x-auto rounded-xl border border-neutral-200"
           >
             <table class="w-full text-left">
@@ -372,6 +403,9 @@ async function alSubirse(nuevo: DocumentoCliente) {
                 <tr>
                   <th class="px-4 py-3 font-medium">
                     Nombre
+                  </th>
+                  <th class="px-4 py-3 font-medium">
+                    Folio
                   </th>
                   <th class="px-4 py-3 font-medium">
                     Creado el
@@ -409,6 +443,12 @@ async function alSubirse(nuevo: DocumentoCliente) {
                       </button>
                     </span>
                   </td>
+                  <td
+                    data-dato="folio"
+                    class="whitespace-nowrap px-4 py-3 text-sm text-neutral-700"
+                  >
+                    {{ documento.numero_referencia || '—' }}
+                  </td>
                   <td class="whitespace-nowrap px-4 py-3 text-sm text-neutral-700">
                     {{ formatearFechaCorta(fechaLocalISO(documento.fecha_carga)) }}
                   </td>
@@ -429,6 +469,19 @@ async function alSubirse(nuevo: DocumentoCliente) {
                     </p>
                   </td>
                   <td class="px-4 py-3 text-right">
+                    <UButton
+                      v-if="puedeRevisar && documento.estatus !== 'si'"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      icon="i-lucide-check-check"
+                      data-accion="marcar-recibido"
+                      :loading="marcando === documento.id"
+                      :disabled="marcando !== null"
+                      :aria-label="`Marcar como recibido ${documento.nombre_archivo_original}`"
+                      :title="'Marcar como recibido'"
+                      @click="marcarRecibido(documento)"
+                    />
                     <UButton
                       v-if="puedeRevisar"
                       color="neutral"
@@ -453,6 +506,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
               </tbody>
             </table>
           </div>
+          </template>
 
           <nav
             v-if="totalPaginas > 1"
@@ -502,6 +556,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
         <DocumentoSubirFormulario
           :cliente-id="id"
           :tipos="tipos"
+          :recibidos="tiposRecibidos"
           @subido="alSubirse"
           @cancelar="subirAbierto = false"
         />
@@ -613,15 +668,13 @@ async function alSubirse(nuevo: DocumentoCliente) {
               class="block text-sm font-normal text-red-700"
             >{{ errorObservaciones }}</span>
           </label>
-          <label class="block text-sm font-semibold text-profundo-700">
+          <p class="text-sm font-semibold text-profundo-700">
             Número de referencia
-            <input
-              v-model="revision.numero_referencia"
-              name="numero_referencia"
-              autocomplete="off"
-              class="mt-1 w-full rounded-lg border border-marca-200 px-3 py-2 text-base font-normal"
-            >
-          </label>
+            <span
+              data-dato="numero-referencia"
+              class="mt-1 block text-base font-normal text-neutral-900"
+            >{{ revisando.numero_referencia || 'Sin folio' }}</span>
+          </p>
           <p
             v-if="errorRevision"
             role="alert"
