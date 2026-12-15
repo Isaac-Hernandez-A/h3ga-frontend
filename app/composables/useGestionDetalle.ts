@@ -1,6 +1,5 @@
 import { useGestionApi } from '~/composables/useGestionApi'
 import { useGestionSessionStore } from '~/stores/gestion-session'
-import { useBackendActivoStore } from '~/stores/backend-activo'
 import { ApiError } from '~/utils/api-error'
 import { useEsperaGestion } from '~/composables/useEsperaGestion'
 import { esTareaPendiente, estadoEtapaVisible } from '~/utils/gestion-etapas'
@@ -14,7 +13,6 @@ type Estado = 'pending' | 'success' | 'error'
 export function useGestionDetalle(id: Ref<string>) {
   const api = useGestionApi()
   const sesion = useGestionSessionStore()
-  const backend = useBackendActivoStore()
   const espera = useEsperaGestion()
   const cliente = ref<ExpedienteGestion | null>(null)
   const detalle = ref<DetalleClienteGestion | null>(null)
@@ -80,7 +78,11 @@ const errorEnvios = ref<number | null>(null)
     const turno = ++secuencia
     const clienteId = id.value
     limpiar()
-    if (backend.activo !== 'gestion' || !sesion.token || !sesion.verificarVigencia()) { error.value = 401; estado.value = 'error'; return }
+        if (!sesion.token || !sesion.verificarVigencia()) {
+      error.value = 401
+      estado.value = 'error'
+      return
+    }
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clienteId)) { error.value = 404; estado.value = 'error'; return }
     try {
       const principal = await api.get<ExpedienteGestion | null>(`/gestion/documental/clientes/${clienteId}/expediente`)
@@ -173,7 +175,7 @@ const errorEnvios = ref<number | null>(null)
     afore.value = aforeId == null ? null : catalogoAfores.find(a => a.id === aforeId)?.nombre ?? null
   }
 
-  watch(() => [id.value, backend.activo, sesion.token, sesion.usuario?.id, sesion.rol], () => {
+  watch(() => [id.value, sesion.token, sesion.usuario?.id, sesion.rol], () => {
     secuencia++
     limpiar()
     clearTimeout(timer)

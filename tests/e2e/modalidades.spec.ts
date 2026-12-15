@@ -16,13 +16,13 @@ const lista = { data: [{ ...cliente(clienteId, 'Ana'), seguimiento: aplicacion(c
 function sesionGestion(rol: string) {
   const exp = Math.floor(Date.now() / 1000) + 3600
   const token = `cabecera.${btoa(JSON.stringify({ exp })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}.firma`
-  sessionStorage.setItem('h3ga.backend-activo', 'gestion')
-  sessionStorage.setItem('h3ga.gestion.sesion', JSON.stringify({
+  sessionStorage.setItem('h3ga.sesion', JSON.stringify({
     token, expiraEn: exp * 1000,
-    usuario: { id: 'usuario-e2e', nombre: 'Asesor', apellido_paterno: 'Prueba', apellido_materno: null, correo_electronico: 'prueba@example.com', rol_id: 1, activo: true, roles: { nombre: rol } },
+    usuario: { id: 'usuario-e2e', nombre: 'Asesor', rol: rol === 'auxiliar administrativo' ? 'auxiliar' : 'asesor' },
   }))
 }
 async function simularApi(page: import('@playwright/test').Page) {
+  await page.route('**/api/auth/me', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'usuario-e2e', nombre: 'Asesor', apellido_paterno: 'Prueba', apellido_materno: null, correo_electronico: 'prueba@example.com', rol_id: 1, activo: true, roles: { nombre: 'asesor' } }) }))
   await page.route('**/api/gestion/modalidades/**', route => {
     const url = new URL(route.request().url())
     let body: unknown = null
@@ -98,9 +98,10 @@ test('asesor no ve un cliente denegado y auxiliar no accede', async ({ page, bro
   await expect(page.getByText('Acceso denegado a este cliente.')).toBeVisible()
   const contexto = await browser.newContext()
   await contexto.addInitScript(sesionGestion, 'auxiliar administrativo')
+  await contexto.route('**/api/auth/me', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'usuario-e2e', nombre: 'Auxiliar', apellido_paterno: 'Prueba', apellido_materno: null, correo_electronico: 'prueba@example.com', rol_id: 2, activo: true, roles: { nombre: 'auxiliar administrativo' } }) }))
   const auxiliar = await contexto.newPage()
   await auxiliar.goto('http://localhost:3000/modalidades')
-  await expect(auxiliar).toHaveURL(/\/gestion-documental$/)
+  await expect(auxiliar).toHaveURL('http://localhost:3000/')
   await contexto.close()
 })
 
@@ -109,7 +110,7 @@ test('sesión expirada y cliente inexistente muestran estados distintos', async 
   await page.goto('/modalidades')
   await expect(page.getByRole('alert')).toContainText('Sesión expirada.')
   await expect(page.getByRole('article')).toHaveCount(0)
-  expect(await page.evaluate(() => sessionStorage.getItem('h3ga.gestion.sesion'))).toBeNull()
+  expect(await page.evaluate(() => sessionStorage.getItem('h3ga.sesion'))).toBeNull()
   await page.route('**/api/gestion/modalidades/clientes/' + otroId, route => route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }))
   await page.addInitScript(sesionGestion, 'asesor')
   await page.goto('/modalidades/' + otroId)

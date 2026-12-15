@@ -1,6 +1,5 @@
 import { useGestionApi } from '~/composables/useGestionApi'
 import { useGestionSessionStore } from '~/stores/gestion-session'
-import { useBackendActivoStore } from '~/stores/backend-activo'
 import { useEsperaGestion } from '~/composables/useEsperaGestion'
 import { ApiError } from '~/utils/api-error'
 import {
@@ -45,7 +44,6 @@ function estadoDeError(error: unknown): number {
 export function useGestionAuxiliar() {
   const api = useGestionApi()
   const sesion = useGestionSessionStore()
-  const backend = useBackendActivoStore()
   const espera = useEsperaGestion()
 
   const asignaciones = ref<AsignacionAuxiliarGestion[]>([])
@@ -222,7 +220,7 @@ export function useGestionAuxiliar() {
     secuenciaDocumentos++
     secuenciaFases++
 
-    if (backend.activo !== 'gestion' || !sesion.token || !sesion.verificarVigencia() || (!esAsesor.value && !esAuxiliar.value)) {
+    if (!sesion.token || !sesion.verificarVigencia() || (!esAsesor.value && !esAuxiliar.value)) {
       limpiar()
       error.value = 401
       estado.value = 'error'
@@ -672,7 +670,7 @@ export function useGestionAuxiliar() {
     return accionesTarea(sesion.rol, tarea.estatus)
   }
 
-  watch(() => [backend.activo, sesion.token, sesion.usuario?.id, sesion.rol], () => {
+  watch(() => [sesion.token, sesion.usuario?.id, sesion.rol], () => {
     secuencia++
     secuenciaDocumentos++
     secuenciaFases++
