@@ -100,7 +100,6 @@ const pagina = ref(1)
 const subirAbierto = ref(false)
 const editar = ref<DocumentoGestion | null>(null)
 const editarAbierto = computed({ get: () => editar.value !== null, set: v => { if (!v) editar.value = null } })
-const referencia = ref('')
 const observaciones = ref('')
 const archivo = ref<File | null>(null)
 const archivoError = ref('')
@@ -771,7 +770,6 @@ watch(id, () => {
   subirAbierto.value = false
   cerrarVista()
 })
-function avisarVerArchivos() { toast.add({ title: 'Vista de archivos disponible próximamente' }) }
 //function abrirEdicion(d: DocumentoGestion) { editar.value = d; referencia.value = d.numero_referencia ?? ''; observaciones.value = d.observaciones ?? '' }
 
 function elegirArchivo(e: Event) {
@@ -847,9 +845,9 @@ onMounted(() => {
     <div class="flex flex-wrap items-center justify-between">
       <UButton to="/gestion-documental" icon="i-lucide-undo-2" color="neutral" variant="ghost">Regresar</UButton>
       <UButton
-data-ver-archivos type="button" icon="i-lucide-files" color="neutral" variant="outline"
-        @click="avisarVerArchivos">Ver archivos</UButton>
+        :to="`/clientes/${id}/archivos`" data-ver-archivos icon="i-lucide-files" color="neutral" variant="outline">Ver archivos</UButton>
     </div>
+    <p data-aclaracion-documentos class="rounded-lg bg-white px-4 py-3 text-sm text-neutral-600 shadow-sm">Aquí ves los envíos de documentos por tarea del asesor. El expediente y los documentos del cliente, con su folio y estatus, están en Clientes (Ver archivos).</p>
     <p v-if="segundosEspera > 0" role="status" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Se alcanzó el
       límite de solicitudes. Puedes reintentar en {{ segundosEspera }} segundos.</p>
     <p v-if="estado === 'pending'" role="status" class="py-12 text-center">Cargando expediente…</p>
@@ -1467,9 +1465,7 @@ v-model:open="editarAbierto" title="Editar documento"
           <p>Documento: {{ editar.nombre_archivo_original || 'No disponible' }}</p>
           <p>Tipo: {{ editar.tipo_documento?.nombre || 'No disponible' }}</p>
           <p>Fase: {{ editar.etapa_tramite?.etapas_proceso?.nombre || 'No disponible' }}</p>
-          <UFormField label="Número de referencia">
-            <UInput v-model="referencia" maxlength="200" class="w-full" />
-          </UFormField>
+          <p data-referencia-solo-lectura>Número de referencia: {{ editar.numero_referencia || 'No disponible' }}</p>
           <UFormField label="Observaciones">
             <UTextarea v-model="observaciones" :maxlength="4000" class="w-full" />
           </UFormField>
