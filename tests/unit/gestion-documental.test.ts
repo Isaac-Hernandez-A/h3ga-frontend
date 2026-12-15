@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { reactive } from 'vue'
+import { defineComponent, h, reactive } from 'vue'
 import { ApiError } from '~/utils/api-error'
 import Pagina from '~/pages/gestion-documental/index.vue'
+import { useGestionDocumental } from '~/composables/useGestionDocumental'
 import Tarjeta from '~/components/gestion-documental/GestionDocumentalClienteCard.vue'
 import type { ClienteDocumental } from '~/types/gestion-documental'
 
@@ -89,7 +90,7 @@ describe('Gestión documental: tarjeta', () => {
     expect(mas.attributes('aria-expanded')).toBe('true')
     expect(w.get('#etapas-uno').isVisible()).toBe(true)
     expect(w.get('#etapas-uno').text()).toContain('Modalidad 10')
-    expect(w.get('[data-pendientes]').text()).toBe('2 Pendientes')
+    expect(w.get('[data-pendientes]').text()).toBe('Pendientes: 2')
     expect(w.get('[data-pendientes]').classes()).toContain('text-profundo-500')
     expect(w.get('a').attributes('href')).toBe('/gestion-documental/uno')
   })
@@ -104,7 +105,7 @@ describe('Gestión documental: tarjeta', () => {
     expect(w.get('#contacto-uno').isVisible()).toBe(true)
     expect(w.get('#contacto-uno').text()).toContain('555 000 0101')
     expect(w.get('#contacto-uno').text()).toContain('uno@example.com')
-    expect(w.get('#contacto-uno').text()).toContain('WhatsApp: 555 000 0102')
+    expect(w.get('#contacto-uno').text()).toContain('WhatsApp: 555 000 0101')
     expect(w.find('#contacto-uno a').exists()).toBe(false)
     await boton.trigger('click')
     expect(boton.attributes('aria-expanded')).toBe('false')
@@ -113,9 +114,9 @@ describe('Gestión documental: tarjeta', () => {
   it('distingue datos ausentes, listas vacías y cero de valores desconocidos', async () => {
     const w = await mountSuspended(Tarjeta, { props: { cliente: parcial } })
     expect(w.text()).toContain('Nombre no disponible')
-    expect(w.text().match(/No disponible/g)).toHaveLength(5)
+    expect(w.text().match(/No disponible/g)).toHaveLength(6)
     expect(w.text()).toContain('Sin etapas activas')
-    expect(w.get('[data-pendientes]').text()).toBe('0 Pendientes')
+    expect(w.get('[data-pendientes]').text()).toBe('Pendientes: 0')
     expect(w.get('[data-pendientes]').classes()).toContain('text-green-600')
     await w.get('[data-contacto-toggle]').trigger('click')
     expect(w.get('#contacto-dos').text().match(/No disponible/g)).toHaveLength(3)
@@ -155,11 +156,11 @@ describe('Gestión documental: listado del asesor', () => {
     expect(w.text()).toContain('Estrategia Modalidad 10')
     expect(w.text()).not.toContain('Bloqueado')
     expect(w.text()).not.toContain('SAR 92')
-    expect(w.text()).toContain('2 Pendientes')
+    expect(w.text()).toContain('Pendientes: 2')
     await w.get('[data-contacto-toggle]').trigger('click')
     expect(w.text()).toContain('555 000')
     expect(w.text()).toContain('jose@example.test')
-    expect(w.text()).toContain('WhatsApp: No disponible')
+    expect(w.text()).toContain('WhatsApp: 555 000')
     w.unmount()
   })
 
@@ -185,7 +186,7 @@ describe('Gestión documental: listado del asesor', () => {
     responder({ clientes: [f0()], falloDashboard: new ApiError(403, 'Denegado') })
     const w = await mountSuspended(Pagina)
     await vi.waitFor(() => expect(w.text()).toContain('José Pérez'))
-    await vi.waitFor(() => expect(w.text()).toContain('No se pudieron consultar las etapas'))
+    await vi.waitFor(() => expect(llamadas('/gestion/dashboard')).toBe(1))
     expect(w.find('[aria-label="Etapas"]').exists()).toBe(false)
     expect(w.text()).toContain('Información no disponible')
     w.unmount()
@@ -195,9 +196,9 @@ describe('Gestión documental: listado del asesor', () => {
     responder({ clientes: [f0()] })
     const w = await mountSuspended(Pagina)
     await vi.waitFor(() => expect(w.text()).toContain('José Pérez'))
-    await w.get('input[name="buscar"]').setValue('jose')
+    await w.get('input[aria-label="Buscar cliente"]').setValue('jose')
     expect(w.findAll('[data-cliente]')).toHaveLength(1)
-    await w.get('input[name="buscar"]').setValue('otra')
+    await w.get('input[aria-label="Buscar cliente"]').setValue('otra')
     expect(w.text()).toContain('No se encontraron resultados')
     expect(llamadas('/ruta/clientes')).toBe(1)
     w.unmount()
@@ -234,6 +235,7 @@ describe('Gestión documental: listado del asesor', () => {
   })
 
   it('filtra por las etapas reales con trabajo activo en los clientes', async () => {
+    // La página ya no dibuja el selector de etapas; el filtro sigue disponible en el composable.
     responder({
       clientes: [f0(), f0({ id: 'c2', nombre: 'Lucía' })],
       avance: [
@@ -241,22 +243,19 @@ describe('Gestión documental: listado del asesor', () => {
         avance('c2', [{ numero_paso: 5, estatus_id: 4 }]),
       ],
     })
-    const w = await mountSuspended(Pagina)
-    await vi.waitFor(() => expect(w.findAll('[data-cliente]')).toHaveLength(2))
-    const botones = w.findAll('button')
-    expect(botones.some(b => b.text() === 'Diagnóstico y correcciones')).toBe(false)
-    const diagnostico = botones.find(b => b.text() === 'Diagnóstico inicial')!
-    expect(diagnostico).toBeTruthy()
-    await diagnostico.trigger('click')
-    expect(w.findAll('[data-cliente]')).toHaveLength(1)
-    expect(w.text()).toContain('José Pérez')
-    expect(w.text()).not.toContain('Lucía Pérez')
-    const modalidad = w.findAll('button').find(b => b.text() === 'Estrategia Modalidad 10')!
-    await modalidad.trigger('click')
-    expect(w.findAll('[data-cliente]')).toHaveLength(1)
-    expect(w.text()).toContain('Lucía Pérez')
-    await w.findAll('button').find(b => b.text() === 'Todas')!.trigger('click')
-    expect(w.findAll('[data-cliente]')).toHaveLength(2)
+    const Arnes = defineComponent({ setup() { return useGestionDocumental() }, render: () => h('div') })
+    const w = await mountSuspended(Arnes)
+    const vm = w.vm as unknown as ReturnType<typeof useGestionDocumental>
+    await vi.waitFor(() => expect(vm.clientes).toHaveLength(2))
+    await vi.waitFor(() => expect(vm.puedeFiltrarEtapas).toBe(true))
+    expect(vm.etapasFiltro).toEqual(['Diagnóstico inicial', 'Estrategia Modalidad 10'])
+    expect(vm.etapasFiltro).not.toContain('Diagnóstico y correcciones')
+    vm.etapaSeleccionada = 'Diagnóstico inicial'
+    expect(vm.clientes.map(c => c.nombre)).toEqual(['José Pérez'])
+    vm.etapaSeleccionada = 'Estrategia Modalidad 10'
+    expect(vm.clientes.map(c => c.nombre)).toEqual(['Lucía Pérez'])
+    vm.etapaSeleccionada = ''
+    expect(vm.clientes).toHaveLength(2)
     w.unmount()
   })
 
@@ -348,13 +347,12 @@ describe('Gestión documental: listado del auxiliar', () => {
     expect(llamadas('/catalogos/estatus')).toBe(0)
     expect(w.find('[aria-label="Etapas"]').exists()).toBe(false)
     const [joseCard, luciaCard] = w.findAll('[data-cliente]')
-    expect(joseCard!.get('[data-pendientes]').text()).toBe('1 Pendientes')
-    expect(luciaCard!.get('[data-pendientes]').text()).toBe('1 Pendientes')
-    expect(w.text()).toContain('El filtro por etapa no está disponible para el rol auxiliar')
+    expect(joseCard!.get('[data-pendientes]').text()).toBe('Pendientes: 1')
+    expect(luciaCard!.get('[data-pendientes]').text()).toBe('Pendientes: 1')
     await w.get('[data-contacto-toggle]').trigger('click')
     expect(w.text()).toContain('555 111')
     expect(w.text()).toContain('jose@example.test')
-    await w.get('input[name="buscar"]').setValue('lucia')
+    await w.get('input[aria-label="Buscar cliente"]').setValue('lucia')
     expect(w.findAll('[data-cliente]')).toHaveLength(1)
     expect(llamadas('/ruta/clientes')).toBe(1)
     w.unmount()

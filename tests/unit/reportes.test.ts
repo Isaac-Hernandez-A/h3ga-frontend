@@ -65,13 +65,13 @@ const POR_ASESOR = [
   { asesor_id: 'a2', asesor: 'Carlos Montes', clientes: 1, avance_promedio: 20 },
 ]
 
-function api(rol: Rol, reporte: unknown = REPORTE, falla = false) {
+function api(rol: Rol, reporte: unknown = REPORTE, falla: boolean | number = false, sinNombre = false) {
   const mock = stubFetch((ruta, o) => {
     const r = ruta as string
     const { query } = (o ?? {}) as Llamada[1]
     if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === '/reportes') {
-      if (falla) return Promise.reject(errorHttp(500, { message: 'Error' }))
+    if (r === '/ruta/reportes') {
+      if (falla) return Promise.reject(errorHttp(falla === true ? 500 : falla, { message: 'Error' }))
       const copia = JSON.parse(JSON.stringify(reporte)) as Record<string, unknown>
       return Promise.resolve({ ...copia, periodo: query?.periodo })
     }
@@ -79,21 +79,21 @@ function api(rol: Rol, reporte: unknown = REPORTE, falla = false) {
     return Promise.reject(errorHttp(404, { message: `sin simular: ${r}` }))
   })
   ;(mock as unknown as { raw: unknown }).raw = vi.fn(() =>
-    Promise.resolve({ headers: new Headers({ 'content-disposition': 'attachment; filename="Reporte-operativo-mensual-2026-10-01.pdf"' }), _data: new Blob(['%PDF-1.4']) }),
+    Promise.resolve({ headers: new Headers(sinNombre ? {} : { 'content-disposition': 'attachment; filename="Reporte-operativo-mensual-2026-10-01.pdf"' }), _data: new Blob(['%PDF-1.4']) }),
   )
   return mock as typeof mock & { raw: ReturnType<typeof vi.fn> }
 }
 
-async function abrir(rol: Rol = 'asesor', reporte: unknown = REPORTE, falla = false) {
+async function abrir(rol: Rol = 'asesor', reporte: unknown = REPORTE, falla: boolean | number = false, sinNombre = false) {
   setActivePinia(useNuxtApp().$pinia as Pinia)
-  const fetchMock = api(rol, reporte, falla)
+  const fetchMock = api(rol, reporte, falla, sinNombre)
   await useSessionStore().iniciarSesion('ana@ejemplo.com', 'secreta123')
   const wrapper = await mountSuspended(ReportesPage)
   await vi.waitFor(() => expect(wrapper.text()).not.toMatch(/cargando el reporte/i), { timeout: 4000 })
   return { wrapper, fetchMock }
 }
 type Pagina = Awaited<ReturnType<typeof abrir>>['wrapper']
-const pedidos = (m: ReturnType<typeof api>) => (m.mock.calls as Llamada[]).filter(([r]) => r === '/reportes').map(([, o]) => o.query)
+const pedidos = (m: ReturnType<typeof api>) => (m.mock.calls as Llamada[]).filter(([r]) => r === '/ruta/reportes').map(([, o]) => o.query)
 const valor = (w: Pagina, k: string) => w.find(`[data-tarjeta="${k}"] [data-valor]`).text()
 const filas = (w: Pagina, seccion: string, fila: string) => w.findAll(`[data-seccion="${seccion}"] [${fila}]`)
 
@@ -144,7 +144,7 @@ describe('Reportes', () => {
 
       await wrapper.find('button[data-accion="exportar-pdf"]').trigger('click')
       await vi.waitFor(() => expect(fetchMock.raw).toHaveBeenCalled())
-      expect((fetchMock.raw.mock.calls[0] as [string])[0]).toBe(`/reportes/pdf?periodo=trimestral&fecha=${hoyISO()}`)
+      expect((fetchMock.raw.mock.calls[0] as [string])[0]).toBe(`/ruta/reportes/pdf?periodo=trimestral&fecha=${hoyISO()}`)
       clicEnlace.mockRestore()
     })
 
@@ -173,14 +173,33 @@ describe('Reportes', () => {
       expect(f[4]!.findAll('[data-segmento]')).toHaveLength(1)
     })
 
-    it('cartera: la dona suma las etapas por estatus y la leyenda no lista los estatus en cero', async () => {
+    it('avance por etapa: título, explicación, sin dona y barras accesibles con texto además del color', async () => {
       const { wrapper } = await abrir()
-      const dona = wrapper.find('[data-dona="cartera"]')
-      expect(dona.text()).toContain('11') // total de etapas (2+2+2+3+2)
-      const leyenda = dona.findAll('[data-leyenda]').map(l => l.text())
+      const sec = wrapper.find('[data-seccion="cartera"]')
+      expect(sec.find('h3').text()).toBe('Avance por etapa')
+      expect(sec.find('[data-explicacion-etapas]').text()).toBe('Cada cliente pasa por 5 etapas iniciales. Aquí ves cuántos clientes están en cada estatus por etapa.')
+      expect(wrapper.find('[data-dona]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Estatus de las etapas')
+      const f = filas(wrapper, 'cartera', 'data-etapa-fila')
+      expect(f[3]!.find('[role="img"]').attributes('aria-label')).toBe('Etapa 3, Unificación de NSS: 1 Por iniciar, 1 Finalizado, 1 Bloqueado')
+      expect(f[3]!.findAll('[data-segmento]').map(s => s.text())).toEqual(['1', '1', '1'])
+      expect(f[4]!.text()).toContain('2 clientes')
+    })
+
+    it('avance por etapa: la leyenda suma cada estatus de las 5 etapas y omite los que valen cero', async () => {
+      const { wrapper } = await abrir()
+      const leyenda = wrapper.findAll('[data-seccion="cartera"] [data-leyenda]').map(l => l.text())
       expect(leyenda).toHaveLength(4) // Por iniciar, En proceso cliente, Finalizado, Bloqueado
-      expect(leyenda[0]).toContain('Por iniciar')
-      expect(leyenda[0]).toContain('6')
+      expect(leyenda[0]).toBe('Por iniciar: 6')
+      expect(leyenda[2]).toBe('Finalizado: 3')
+    })
+
+    it('avance por etapa: una etapa sin clientes lo dice en texto', async () => {
+      const vacia = { ...REPORTE, cartera: { ...REPORTE.cartera, etapas: REPORTE.cartera.etapas.map((e, i) => (i === 2 ? fila(2, {}) : e)) } }
+      const { wrapper } = await abrir('asesor', vacia)
+      const f = filas(wrapper, 'cartera', 'data-etapa-fila')
+      expect(f[2]!.find('[data-sin-clientes]').text()).toBe('Sin clientes')
+      expect(f[2]!.find('[data-segmento]').exists()).toBe(false)
     })
 
     it('finalizadas: cliente, etapa y fecha de cada una', async () => {
@@ -206,6 +225,11 @@ describe('Reportes', () => {
       expect(s.find('[data-tasa]').text()).toBe('25%')
       expect(s.text()).toMatch(/1 bloqueo.*4 etapas/)
       expect(filas(wrapper, 'rechazo', 'data-motivo-fila').map(x => x.text())).toEqual([expect.stringContaining('Falta el acta de nacimiento')])
+    })
+
+    it('rechazo: una tasa mayor que 1 (1.3333) se muestra como 133.3% sin recortarla a 100', async () => {
+      const { wrapper } = await abrir('asesor', { ...REPORTE, rechazo: { ...REPORTE.rechazo, tasa: 1.3333, bloqueos: 4, etapas_con_cambios: 3 } })
+      expect(wrapper.find('[data-seccion="rechazo"] [data-tasa]').text()).toBe('133.3%')
     })
 
     it('clientes nuevos por régimen', async () => {
@@ -268,6 +292,16 @@ describe('Reportes', () => {
     })
   })
 
+  describe('desglose por asesor: fila "Sin asesor"', () => {
+    it('la fila con asesor_id null se muestra sin romper la tabla y queda al final', async () => {
+      const porAsesor = [...POR_ASESOR, { asesor_id: null, asesor: 'Sin asesor', clientes: 3, avance_promedio: 0 }]
+      const { wrapper } = await abrir('supervisor', { ...REPORTE, alcance: 'supervisor', por_asesor: porAsesor })
+      const f = filas(wrapper, 'por-asesor', 'data-asesor-fila')
+      expect(f).toHaveLength(3)
+      expect(f[2]!.findAll('td').map(td => td.text())).toEqual(['Sin asesor', '3', '0%'])
+    })
+  })
+
   describe('PDF', () => {
     it('la descarga del PDF usa el mismo periodo y fecha que la vista', async () => {
       const { wrapper, fetchMock } = await abrir()
@@ -283,16 +317,52 @@ describe('Reportes', () => {
       await vi.waitFor(() => expect(fetchMock.raw).toHaveBeenCalled())
 
       const [ruta, opciones] = fetchMock.raw.mock.calls[0] as [string, Llamada[1]]
-      expect(ruta).toBe('/reportes/pdf?periodo=mensual&fecha=2026-10-05')
+      expect(ruta).toBe('/ruta/reportes/pdf?periodo=mensual&fecha=2026-10-05')
       expect(opciones.headers!.Authorization).toBe(`Bearer ${useSessionStore().token}`)
       await vi.waitFor(() => expect(guardados).toEqual(['Reporte-operativo-mensual-2026-10-01.pdf']))
       clicEnlace.mockRestore()
+    })
+
+    it('si el navegador no recibe Content-Disposition, el archivo se llama Reporte-operativo-{periodo}-{desde}.pdf', async () => {
+      const { wrapper, fetchMock } = await abrir('asesor', REPORTE, false, true)
+      const guardados: string[] = []
+      URL.createObjectURL = vi.fn(() => 'blob:reporte')
+      URL.revokeObjectURL = vi.fn()
+      const clicEnlace = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { guardados.push(this.download) })
+      await wrapper.find('button[data-accion="exportar-pdf"]').trigger('click')
+      await vi.waitFor(() => expect(fetchMock.raw).toHaveBeenCalled())
+      // La fecha del reporte es REPORTE.desde (inicio del periodo), no el día elegido.
+      await vi.waitFor(() => expect(guardados).toEqual(['Reporte-operativo-semanal-2026-11-09.pdf']))
+      clicEnlace.mockRestore()
+    })
+
+    it('si el PDF falla avisa en español según el error', async () => {
+      const { wrapper, fetchMock } = await abrir('asesor')
+      fetchMock.raw.mockRejectedValueOnce(errorHttp(403, { message: 'Forbidden' }))
+      await wrapper.find('button[data-accion="exportar-pdf"]').trigger('click')
+      await vi.waitFor(() => expect(wrapper.find('[data-error-pdf]').text()).toMatch(/no tienes permiso|asesores y supervisores/i))
     })
 
     it('no ofrece el PDF mientras no haya una fecha válida', async () => {
       const { wrapper } = await abrir()
       await wrapper.find('input[name="fecha"]').setValue('')
       expect(wrapper.find('button[data-accion="exportar-pdf"]').attributes('disabled')).toBeDefined()
+    })
+  })
+
+  describe('errores de la consulta, en español', () => {
+    it.each([
+      [400, /periodo o la fecha no son válidos/i],
+      [401, /sesión .*(venció|no es válida|expir)/i],
+      [403, /solo los asesores y supervisores/i],
+    ])('un %i dice qué pasó', async (estado, texto) => {
+      const { wrapper } = await abrir('asesor', REPORTE, estado)
+      expect(wrapper.find('[data-error-reporte]').text()).toMatch(texto)
+    })
+
+    it('un 403 no ofrece reintentar (no va a cambiar)', async () => {
+      const { wrapper } = await abrir('asesor', REPORTE, 403)
+      expect(wrapper.find('button[data-accion="reintentar"]').exists()).toBe(false)
     })
   })
 

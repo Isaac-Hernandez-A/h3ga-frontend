@@ -7,9 +7,9 @@ import { join } from 'node:path'
 //
 // Las credenciales del Supervisor NO están en el repositorio: se pasan por entorno al correr las pruebas
 //   E2E_SUPERVISOR_CORREO y E2E_SUPERVISOR_CONTRASENA
-// (la API se toma de NUXT_PUBLIC_API_BASE, por omisión http://localhost:3001/api).
+// (la API se toma de NUXT_PUBLIC_API_BASE, por omisión http://localhost:3000/api).
 
-export const API = process.env.NUXT_PUBLIC_API_BASE ?? 'http://localhost:3001/api'
+export const API = process.env.NUXT_PUBLIC_API_BASE ?? 'http://localhost:3000/api'
 export const CARPETA_CAPTURAS = join(process.cwd(), 'docs', 'capturas')
 export const ROL_ID = { asesor: 1, auxiliar: 2, supervisor: 3 } as const
 // Contraseña ficticia de los usuarios de prueba E2E, que solo existen en la base local de pruebas; no usar fuera de ese entorno.

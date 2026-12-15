@@ -6,7 +6,7 @@ describe('permisos por rol', () => {
     expect(rutasPermitidas('asesor')).toEqual([
       '/', '/clientes', '/agenda', '/avisos', '/reportes',
       '/pension-final', '/modalidades', '/servicios-complementarios',
-      '/diagnosticos', '/correcciones', '/biblioteca', '/configuracion',
+      '/diagnosticos', '/correcciones', '/gestion-auxiliar', '/biblioteca', '/configuracion',
     ])
     expect(rutasPermitidas('auxiliar')).toEqual([
       '/', '/clientes', '/agenda', '/avisos',

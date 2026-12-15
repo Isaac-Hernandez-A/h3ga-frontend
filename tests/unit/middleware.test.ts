@@ -19,9 +19,9 @@ async function iniciarComo(rol: Rol) {
 }
 
 // Aplica el middleware a una ruta y devuelve el destino de la redirección (o null si deja pasar).
-function destino(ruta: string): string | null {
+async function destino(ruta: string): Promise<string | null> {
   navigateToMock.mockClear()
-  const resultado = authGlobal({ path: ruta } as never, { path: '/' } as never) as { redirigido?: string } | undefined
+  const resultado = await authGlobal({ path: ruta } as never, { path: '/' } as never) as { redirigido?: string } | undefined
   return resultado?.redirigido ?? null
 }
 
@@ -33,32 +33,32 @@ describe('Middleware de sesión y rol', () => {
     setActivePinia(createPinia())
   })
 
-  it('CF-06 sin sesión redirige a /login desde cualquier ruta protegida, y deja pasar /login', () => {
+  it('CF-06 sin sesión redirige a /login desde cualquier ruta protegida, y deja pasar /login', async () => {
     for (const ruta of RUTAS.filter(r => r !== '/login')) {
-      expect(destino(ruta), ruta).toBe('/login')
+      expect(await destino(ruta), ruta).toBe('/login')
     }
-    expect(destino('/login')).toBeNull()
+    expect(await destino('/login')).toBeNull()
   })
 
   it('CF-06 con rol no permitido redirige al inicio', async () => {
     await iniciarComo('auxiliar')
-    expect(destino('/usuarios')).toBe('/')
-    expect(destino('/reportes')).toBe('/')
+    expect(await destino('/usuarios')).toBe('/')
+    expect(await destino('/reportes')).toBe('/')
 
     await iniciarComo('asesor')
-    expect(destino('/usuarios')).toBe('/')
+    expect(await destino('/usuarios')).toBe('/')
 
     await iniciarComo('supervisor')
-    expect(destino('/usuarios')).toBeNull()
-    expect(destino('/reportes')).toBeNull()
+    expect(await destino('/usuarios')).toBeNull()
+    expect(await destino('/reportes')).toBeNull()
   })
 
   it('con sesión vigente, /login manda al inicio y las rutas de su rol pasan (incluidas las anidadas)', async () => {
     await iniciarComo('asesor')
-    expect(destino('/login')).toBe('/')
-    expect(destino('/clientes')).toBeNull()
-    expect(destino('/clientes/123')).toBeNull()
-    expect(destino('/agenda')).toBeNull()
+    expect(await destino('/login')).toBe('/')
+    expect(await destino('/clientes')).toBeNull()
+    expect(await destino('/clientes/123')).toBeNull()
+    expect(await destino('/agenda')).toBeNull()
   })
 
   it('CF-06 sin bucles: seguir las redirecciones termina en una ruta que deja pasar, en a lo sumo 2 saltos', async () => {
@@ -71,7 +71,7 @@ describe('Middleware de sesión y rol', () => {
       for (const inicial of RUTAS) {
         let actual = inicial
         let saltos = 0
-        for (let siguiente = destino(actual); siguiente !== null; siguiente = destino(actual)) {
+        for (let siguiente = await destino(actual); siguiente !== null; siguiente = await destino(actual)) {
           actual = siguiente
           saltos++
           expect(saltos, `bucle: ${rol ?? 'sin sesión'} desde ${inicial}`).toBeLessThanOrEqual(2)
@@ -84,7 +84,7 @@ describe('Middleware de sesión y rol', () => {
     await iniciarComo('asesor')
     useSessionStore().expiraEn = Date.now() - 1
 
-    expect(destino('/clientes')).toBe('/login')
+    expect(await destino('/clientes')).toBe('/login')
     expect(useSessionStore().token).toBeNull()
   })
 })

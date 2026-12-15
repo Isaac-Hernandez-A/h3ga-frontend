@@ -14,6 +14,13 @@ mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 
 const expediente = { id, nombre: 'Cliente', apellido_paterno: 'Ejemplo', apellido_materno: null, asesor_id: 'asesor' }
 const documento = { id: 'doc-1', cliente_id: id, nombre_archivo_original: 'documento.pdf', mime_type: 'application/pdf', estatus: 'no', fecha_carga: '2026-11-26T12:00:00Z', observaciones: 'Falta firma', numero_referencia: 'ref-1', tipo_documento: { nombre: 'Identificación' }, etapa_tramite: null }
+const envio = (envioId: string, nombre: string, estatus: string | null, extra: Record<string, unknown> = {}) => ({
+  id: envioId, tarea_id: null, titulo: nombre, tipo_documento_id: 1, actualizado_en: '2026-11-26T12:00:00Z',
+  tipo_documento: { id: 1, nombre: 'Identificación' },
+  estatus_envio_documento: estatus ? { id: 1, nombre: estatus, orden: 1, es_final: false } : null,
+  versiones_documento: [{ id: `version-${envioId}`, numero_version: 1, nombre_archivo_original: nombre, mime_type: 'application/pdf', fecha_carga: '2026-11-26T12:00:00Z', comentario: 'Falta firma' }],
+  ...extra,
+})
 const estatusBase = [
   { id: 1, nombre: 'No aplica', categoria: 'no_aplica' },
   { id: 2, nombre: 'Por iniciar', categoria: 'pendiente' },
@@ -50,6 +57,7 @@ beforeEach(() => {
 function configurar(opciones: {
   expediente?: unknown
   documentos?: unknown
+  envios?: unknown
   detalle?: unknown
   etapas?: unknown
   estatus?: unknown
@@ -63,6 +71,7 @@ function configurar(opciones: {
     if (opciones.fallo) return Promise.reject(opciones.fallo)
     if (ruta.endsWith('/expediente')) return Promise.resolve(opciones.expediente ?? expediente)
     if (ruta.endsWith('/documentos')) return Promise.resolve(opciones.documentos ?? [])
+    if (ruta.endsWith('/envios')) return Promise.resolve(opciones.envios ?? [])
     if (ruta.endsWith('/datos-institucionales')) return Promise.resolve(opciones.institucional ?? institucionalBase)
     if (ruta === `/ruta/clientes/${id}`) return Promise.resolve(opciones.detalle ?? { id })
     if (ruta === '/catalogos/afores') return Promise.resolve(opciones.afores ?? [])
@@ -93,6 +102,7 @@ describe('Detalle de Gestión Documental', () => {
     ])
     configurar({
       documentos: [documento],
+      envios: [envio('envio-1', 'documento.pdf', 'Cancelado')],
       detalle: { id, telefono: '555', correo_electronico: null, fecha_ingreso: '2026-11-26', afore_id: 1 },
       afores: [{ id: 1, nombre: 'AFORE Uno' }],
       etapas,
@@ -104,9 +114,10 @@ describe('Detalle de Gestión Documental', () => {
     expect(w.text()).not.toContain('Falta firma')
     expect(w.text()).toContain('Cancelado')
     expect(w.findAll('tbody tr')).toHaveLength(1)
-    expect(w.get('[aria-current="page"]').text()).toBe('1')
     expect(w.get('[data-ver-archivos]').text()).toContain('Ver archivos')
-    expect(w.get('[data-ver-archivos]').attributes('href')).toBeUndefined()
+    expect(w.get('[data-ver-archivos]').attributes('href')).toBe(`/clientes/${id}/archivos`)
+    expect(w.get('[data-aclaracion-documentos]').text()).toContain('envíos de documentos por tarea del asesor')
+    expect(w.get('[data-aclaracion-documentos]').text()).toContain('folio y estatus')
     await vi.waitFor(() => expect(w.text()).toContain('AFORE Uno'))
     expect(w.text()).toContain('Teléfono: 555')
     expect(w.text()).toContain('Asesor(a): Ana Prueba')
@@ -114,6 +125,7 @@ describe('Detalle de Gestión Documental', () => {
     expect(w.get('[data-institucional]').text()).toContain('Sin información institucional.')
     expect(llamadas(`/gestion/documental/clientes/${id}/expediente`)).toBe(1)
     expect(llamadas(`/gestion/documental/clientes/${id}/documentos`)).toBe(1)
+    expect(llamadas(`/gestion/documental/clientes/${id}/envios`)).toBe(1)
     expect(llamadas(`/gestion/documental/clientes/${id}/datos-institucionales`)).toBe(1)
     expect(llamadas(`/ruta/clientes/${id}`)).toBe(1)
     expect(llamadas('/catalogos/afores')).toBe(1)
@@ -152,34 +164,38 @@ describe('Detalle de Gestión Documental', () => {
     w.unmount()
   })
 
-  it('muestra y filtra los estados documentales sin observaciones en la tabla', async () => {
-    const documentos = [
-      { ...documento, id: 'a', nombre_archivo_original: 'aceptado.pdf', estatus: 'si' },
-      { ...documento, id: 'b', nombre_archivo_original: 'pendiente.pdf', estatus: 'por_confirmar' },
-      { ...documento, id: 'c', nombre_archivo_original: 'rechazado.pdf', estatus: 'no' },
-      { ...documento, id: 'd', nombre_archivo_original: 'sin-estado.pdf', estatus: null },
+  it('muestra y filtra los estados de los envíos sin observaciones en la tabla', async () => {
+    const envios = [
+      envio('a', 'aceptado.pdf', 'Validado'),
+      envio('b', 'pendiente.pdf', 'Pendiente'),
+      envio('c', 'rechazado.pdf', 'Cancelado'),
+      envio('d', 'no-validado.pdf', 'No validado'),
+      envio('e', 'sin-estado.pdf', null),
     ]
-    configurar({ documentos })
+    configurar({ envios })
     const w = await mountSuspended(Detalle)
     await vi.waitFor(() => expect(w.text()).toContain('aceptado.pdf'))
     // Máximo 3 filas por página con la tabla de Nuxt UI.
     let filas = w.findAll('tbody tr')
     expect(filas).toHaveLength(3)
-    expect(filas.map(fila => fila.findAll('td')[4]?.text())).toEqual(['Aprobado', 'Pendiente', 'Cancelado'])
-    expect(filas[0]!.findAll('td')[4]!.html()).toContain('text-success')
-    expect(filas[1]!.findAll('td')[4]!.html()).toContain('text-warning')
-    expect(filas[2]!.findAll('td')[4]!.html()).toContain('text-error')
+    expect(filas.map(fila => fila.findAll('td')[3]?.text())).toEqual(['Validado', 'Pendiente', 'Cancelado'])
+    expect(filas[0]!.findAll('td')[3]!.html()).toContain('text-success')
+    expect(filas[1]!.findAll('td')[3]!.html()).toContain('text-warning')
+    expect(filas[2]!.findAll('td')[3]!.html()).toContain('text-error')
     expect(filas.every(fila => !fila.text().includes('Falta firma'))).toBe(true)
     expect(w.text()).toContain('Página 1 de 2')
     await w.findAll('button').find(b => b.text() === 'Siguiente')!.trigger('click')
     filas = w.findAll('tbody tr')
-    expect(filas).toHaveLength(1)
-    expect(filas[0]!.findAll('td')[4]?.text()).toBe('No disponible')
+    expect(filas).toHaveLength(2)
+    expect(filas[0]!.findAll('td')[3]?.text()).toBe('No validado')
+    expect(filas[0]!.findAll('td')[3]!.html()).toContain('text-info')
+    // Un envío sin estatus se trata como pendiente.
+    expect(filas[1]!.findAll('td')[3]?.text()).toBe('Pendiente')
     const filtro = w.get('select')
-    for (const [valor, nombre] of [['si', 'aceptado.pdf'], ['por_confirmar', 'pendiente.pdf'], ['no', 'rechazado.pdf']]) {
+    for (const [valor, nombres] of [['Validado', ['aceptado.pdf']], ['Pendiente', ['pendiente.pdf', 'sin-estado.pdf']], ['Cancelado', ['rechazado.pdf']], ['No validado', ['no-validado.pdf']]] as const) {
       await filtro.setValue(valor)
-      expect(w.findAll('tbody tr')).toHaveLength(1)
-      expect(w.find('tbody').text()).toContain(nombre)
+      expect(w.findAll('tbody tr')).toHaveLength(nombres.length)
+      for (const nombre of nombres) expect(w.find('tbody').text()).toContain(nombre)
     }
     w.unmount()
   })
@@ -211,7 +227,7 @@ describe('Detalle de Gestión Documental', () => {
     const w = await mountSuspended(Detalle)
     await vi.waitFor(() => expect(w.text()).toContain('Revisar'))
     expect(w.text()).not.toContain('Tarea ajena')
-    expect(w.text()).toContain('El expediente no tiene documentos')
+    expect(w.text()).toContain('No hay archivos enviados para revisión.')
     expect(mocks.get).toHaveBeenCalledWith('/gestion/auxiliares/tareas', { query: { cliente_id: id, auxiliar_id: 'aux' } })
     expect(mocks.get).toHaveBeenCalledWith(`/ruta/clientes/${id}`)
     expect(w.text()).toContain('12345678901')
@@ -229,7 +245,9 @@ describe('Detalle de Gestión Documental', () => {
     const w = await mountSuspended(Detalle)
     await vi.waitFor(() => expect(w.text()).toContain('No tienes permiso para consultar los documentos'))
     expect(w.text()).toContain('Cliente Ejemplo')
-    await vi.waitFor(() => expect(w.text()).toContain('No se pudieron consultar las etapas'))
+    // El perfil ya no muestra las etapas; el fallo de esa consulta no debe afectar al resto de la página.
+    expect(mocks.get).toHaveBeenCalledWith(`/clientes/${id}/etapas`)
+    expect(w.text()).toContain('No tienes permiso para consultar los envíos')
     expect(w.text()).toContain('Algunos datos del cliente no están disponibles.')
     w.unmount()
     mocks.get.mockRejectedValue(new ApiError(404, 'No encontrado'))

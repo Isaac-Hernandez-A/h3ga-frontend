@@ -66,10 +66,6 @@ function puedeValidar(documento: DocumentoEnvioAuxiliar): boolean {
   )
 }
 
-function puedeAñadirObservaciones(documento: DocumentoEnvioAuxiliar): boolean {
-  return puedeValidar(documento)
-}
-
 function tieneObservaciones(
   documento: DocumentoEnvioAuxiliar
 ): boolean {

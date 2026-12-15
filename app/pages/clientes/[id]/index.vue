@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { puede } from '~/utils/permisos'
+import { menuPara } from '~/utils/menu'
+import { puedeVerGestionDocumental } from '~/utils/permisos-gestion'
+import { useGestionSessionStore } from '~/stores/gestion-session'
 
 definePageMeta({ titulo: 'Expediente del cliente' })
 
@@ -7,6 +10,13 @@ const id = String(useRoute().params.id)
 const expediente = useExpediente(id)
 const sesion = useSessionStore()
 const verAuxiliares = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'auxiliares.ver') : false))
+const gestion = useGestionSessionStore()
+// El enlace a los envíos documentales solo aparece si el rol tiene Gestión Documental y la entrada existe en el menú actual.
+const verEnviosDocumentales = computed(() =>
+  !!sesion.usuario
+  && puedeVerGestionDocumental(gestion.rol)
+  && menuPara(sesion.usuario.rol).some(entrada => entrada.ruta === '/gestion-documental'),
+)
 const verF0 = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'f0.ver') : false))
 const { cliente, etapas, estatus, catalogos, usuarios, eventos, avisos, documentos, cargando, estado, asesorNombre, cargar, recargarEtapas } = expediente
 </script>
@@ -50,8 +60,28 @@ const { cliente, etapas, estatus, catalogos, usuarios, eventos, avisos, document
         >
           Ver archivos
         </UButton>
+        <UButton
+          v-if="verEnviosDocumentales"
+          :to="`/gestion-documental/${id}`"
+          data-accion="ver-envios-documentales"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-folder-open"
+          size="lg"
+          class="bg-white font-medium shadow-md"
+        >
+          Ver envíos documentales
+        </UButton>
       </div>
     </div>
+
+    <p
+      v-if="cliente"
+      data-aclaracion-documentos
+      class="rounded-lg bg-white px-4 py-3 text-sm text-neutral-600 shadow-sm"
+    >
+      Aquí ves el expediente y los documentos del cliente, con su folio y estatus. Los envíos de documentos por tarea del asesor se consultan en Gestión Documental.
+    </p>
 
     <p
       v-if="cargando"

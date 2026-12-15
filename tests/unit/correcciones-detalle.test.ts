@@ -279,6 +279,15 @@ describe('Correcciones: detalle del cliente', () => {
       await vi.waitFor(() => expect(llamadas(fetchMock).filter(l => l === `GET /clientes/${CLIENTE.id}/documentos`).length).toBeGreaterThanOrEqual(2))
     })
 
+    it('un documento ya recibido ("si") no se puede reemplazar: "Subir documento" queda deshabilitado', async () => {
+      const recibida = { ...DOC_CERTIFICACION, estatus: 'si' }
+      const { wrapper } = await abrir({ documentos: [...DOCUMENTOS, recibida] })
+      const boton = fase(wrapper, 'f3').find('[data-documento-requerido="certificacion"] button[data-accion="subir-documento"]')
+      expect(boton.attributes('disabled')).toBeDefined()
+      const pendiente = fase(wrapper, 'f4').find('[data-documento-requerido="reintegro"] button[data-accion="subir-documento"]')
+      expect(pendiente.attributes('disabled')).toBeUndefined()
+    })
+
     it('F3 incluye el detalle opcional de NSS principal y secundarios, plegado', async () => {
       const { wrapper } = await abrir()
       expect(fase(wrapper, 'f3').find('details[data-seccion="detalle-nss"]').exists()).toBe(true)

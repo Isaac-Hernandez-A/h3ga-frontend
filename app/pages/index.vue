@@ -65,7 +65,7 @@ const subidoPor = (d: DocumentoPendiente) => d.subido_por_id === sesion.usuario?
 const dias = (n: number) => (n === 1 ? '1 día' : `${n} días`)
 
 const claseTarjeta = 'flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm'
-const claseSeccion = 'rounded-2xl bg-white p-5 shadow-sm'
+const claseSeccion = 'min-w-0 rounded-2xl bg-white p-5 shadow-sm'
 const claseTabla = 'w-full min-w-[40rem] text-left text-sm'
 const claseCabecera = 'border-b border-neutral-200 text-neutral-600'
 </script>
