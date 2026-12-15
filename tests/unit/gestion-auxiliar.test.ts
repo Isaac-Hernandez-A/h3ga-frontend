@@ -272,16 +272,17 @@ describe('gestión auxiliar: documentos enviados', () => {
 })
 
 describe('gestión auxiliar: permisos de ruta', () => {
-  it('solo asesor y auxiliar administrativo entran a Gestión auxiliar', () => {
+  it('solo el asesor entra a Gestión auxiliar y solo el auxiliar a Gestión documental', () => {
     expect(puedeVerGestionAuxiliar('asesor')).toBe(true)
-    expect(puedeVerGestionAuxiliar('auxiliar administrativo')).toBe(true)
+    expect(puedeVerGestionAuxiliar('auxiliar administrativo')).toBe(false)
     expect(puedeVerGestionAuxiliar('administrador')).toBe(false)
     expect(puedeVerGestionAuxiliar('supervisor')).toBe(false)
 
     expect(rutaGestionPermitida('asesor', '/gestion-auxiliar')).toBe(true)
-    expect(rutaGestionPermitida('auxiliar administrativo', '/gestion-auxiliar')).toBe(true)
+    expect(rutaGestionPermitida('auxiliar administrativo', '/gestion-auxiliar')).toBe(false)
     expect(rutaGestionPermitida('administrador', '/gestion-auxiliar')).toBe(false)
     expect(rutaGestionPermitida('asesor', '/gestion-auxiliar/otra')).toBe(false)
-    expect(rutaGestionPermitida('asesor', '/gestion-documental')).toBe(true)
+    expect(rutaGestionPermitida('asesor', '/gestion-documental')).toBe(false)
+    expect(rutaGestionPermitida('auxiliar administrativo', '/gestion-documental')).toBe(true)
   })
 })
