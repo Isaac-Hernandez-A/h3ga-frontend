@@ -12,6 +12,7 @@ const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.'
 const MENSAJE_DEMASIADOS_INTENTOS = 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.'
 
 const sesion = useSessionStore()
+const toast = useToast()
 const estado = reactive({ correo: '', contrasena: '' })
 const verContrasena = ref(false)
 const enviando = ref(false)
@@ -38,6 +39,7 @@ async function entrar() {
     await navigateTo('/')
   }
   catch (error) {
+    if (error instanceof ApiError && error.status === 403) toast.clear()
     if (error instanceof ApiError && error.status === 401) {
       errorGeneral.value = MENSAJE_CREDENCIALES
     }
@@ -45,7 +47,8 @@ async function entrar() {
     else if (error instanceof ApiError && error.status === 429) {
       errorGeneral.value = MENSAJE_DEMASIADOS_INTENTOS
     }
-    // 403 (p. ej. un rol sin acceso a Ruta): se muestra el motivo que da el backend.
+    // 403 (p. ej. un rol sin acceso a Ruta): se muestra el motivo que da el backend. useApi ya lanzó un aviso
+    // genérico de «Sin permiso»; se retira para que el usuario vea un solo mensaje.
     else if (error instanceof ApiError && error.status === 403 && error.mensaje && error.mensaje !== `Error ${error.status}`) {
       errorGeneral.value = error.mensaje
     }

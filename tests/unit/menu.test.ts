@@ -39,6 +39,7 @@ describe('menuPara', () => {
       { etiqueta: 'Clientes', ruta: '/clientes' },
       { etiqueta: 'Agenda y citas', ruta: '/agenda' },
       { etiqueta: 'Centro de avisos', ruta: '/avisos' },
+      { etiqueta: 'Gestión Documental', ruta: '/gestion-documental' },
       { etiqueta: 'Biblioteca', ruta: '/biblioteca' },
       { etiqueta: 'Configuración del Sistema', ruta: '/configuracion' },
     ])
@@ -61,7 +62,7 @@ describe('menuPara', () => {
     expect(etiquetas('supervisor')).not.toContain('Biblioteca')
     // Ocultas por ahora (ver menu.ts): sin página o con una ruta que el backend no tiene.
     for (const rol of ROLES) {
-      for (const oculta of ['Pensión final', 'Servicios complementarios', 'Gestión Documental']) expect(etiquetas(rol), `${rol} ${oculta}`).not.toContain(oculta)
+      for (const oculta of ['Pensión final', 'Servicios complementarios']) expect(etiquetas(rol), `${rol} ${oculta}`).not.toContain(oculta)
     }
   })
 
@@ -75,7 +76,6 @@ describe('menuPara', () => {
 
   it('las entradas ocultas conservan su ruta y su permiso (solo falta quitar `disponible: false`)', () => {
     expect(rutasPermitidas('asesor')).toEqual(expect.arrayContaining(['/pension-final', '/servicios-complementarios']))
-    expect(rutasPermitidas('auxiliar')).toContain('/gestion-documental')
   })
 
   it('ninguna entrada visible del menú lleva a una ruta sin página (asesor, auxiliar y supervisor)', () => {

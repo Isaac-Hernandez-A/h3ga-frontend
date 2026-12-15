@@ -16,9 +16,9 @@ export const SECCION_SISTEMA = 'Sistema'
 
 // OCULTAS (disponible: false), verificado contra el backend de la demo:
 // - Pensión final y Servicios complementarios: no tienen página (/pension-final y /servicios-complementarios dan 404).
-// - Gestión Documental: la página carga, pero "eliminar envío" llama a DELETE /gestion/documental/envios/{id},
-//   ruta que el backend no tiene (responde 404 «Cannot DELETE»).
-// Modalidades, Gestión Auxiliar, Biblioteca y Formatos institucionales cargan sus datos sin errores y se muestran.
+// Gestión Documental se muestra; su botón «eliminar envío» está oculto en la pantalla hasta que el backend tenga
+// DELETE /gestion/documental/envios/{id}.
+// Modalidades, Gestión Documental, Gestión Auxiliar, Biblioteca y Formatos institucionales cargan sus datos sin errores y se muestran.
 // Todas las entradas posibles, en el orden en que se dibujan. Los iconos son de Lucide (icones.js.org).
 // Un rol ve la entrada solo si permisos.ts le permite la ruta: el menú no puede ofrecer una ruta que el
 // middleware rechazaría, ni dejar fuera una que el rol sí tiene.
@@ -34,7 +34,7 @@ const ENTRADAS: EntradaMenu[] = [
   { etiqueta: 'Servicios complementarios', ruta: '/servicios-complementarios', icono: 'i-lucide-puzzle', seccion: 'Estrategias y servicios', disponible: false },
   { etiqueta: 'Diagnósticos', ruta: '/diagnosticos', icono: 'i-lucide-clipboard-pen-line', seccion: 'Diagnósticos y trámites' },
   { etiqueta: 'Correcciones', ruta: '/correcciones', icono: 'i-lucide-file-cog', seccion: 'Diagnósticos y trámites' },
-  { etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros', disponible: false },
+  { etiqueta: 'Gestión Documental', ruta: '/gestion-documental', icono: 'i-lucide-folder-open', seccion: 'Otros' },
   { etiqueta: 'Gestión Auxiliar', ruta: '/gestion-auxiliar', icono: 'i-lucide-users-round', seccion: 'Otros' },
   { etiqueta: 'Formatos institucionales', ruta: '/formatos-institucionales', icono: 'i-lucide-landmark', seccion: 'Otros' },
   { etiqueta: 'Biblioteca', ruta: '/biblioteca', icono: 'i-lucide-book-open', seccion: 'Otros' },

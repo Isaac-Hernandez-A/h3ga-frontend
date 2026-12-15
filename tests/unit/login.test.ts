@@ -9,7 +9,8 @@ const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 mockNuxtImport('navigateTo', () => navigateToMock)
 // $fetch es un auto-import de Nuxt: se redirige al stub global que instala stubFetch().
 mockNuxtImport('$fetch', () => (...args: unknown[]) => (globalThis as unknown as { $fetch: (...a: unknown[]) => unknown }).$fetch(...args))
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+const { toastClear } = vi.hoisted(() => ({ toastClear: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: vi.fn(), clear: toastClear }))
 
 async function abrirLogin() {
   const wrapper = await mountSuspended(LoginPage)
@@ -99,6 +100,8 @@ describe('Pantalla de login', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Tu rol no tiene acceso a Ruta.')
+    // Un solo mensaje: se retira el aviso genérico «Sin permiso» que lanza useApi.
+    expect(toastClear).toHaveBeenCalled()
     expect(wrapper.text()).not.toContain('No se pudo iniciar sesión')
     expect(useSessionStore().token).toBeNull()
   })
