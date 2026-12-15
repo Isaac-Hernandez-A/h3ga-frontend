@@ -32,7 +32,7 @@ const aviso = (id: string, titulo: string, dias: number) => ({
 const AVISOS = [aviso('av-1', 'Primer aviso', 0), aviso('av-2', 'Segundo aviso', -1)]
 
 async function simular(page: Page, rol: 'asesor' | 'supervisor', llamadas: string[] = []) {
-  await page.route('http://localhost:3001/api/**', async (route: Route) => {
+  await page.route('**/api/**', async (route: Route) => {
     const peticion = route.request()
     const url = new URL(peticion.url())
     const ruta = url.pathname.replace(/^\/api/, '')

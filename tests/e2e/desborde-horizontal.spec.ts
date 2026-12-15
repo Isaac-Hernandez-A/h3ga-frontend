@@ -59,7 +59,7 @@ const DOCUMENTOS = [
 ]
 
 async function simular(page: Page) {
-  await page.route('http://localhost:3001/api/**', async (route: Route) => {
+  await page.route('**/api/**', async (route: Route) => {
     const peticion = route.request()
     const ruta = new URL(peticion.url()).pathname.replace(/^\/api/, '')
     if (peticion.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: ENCABEZADOS })

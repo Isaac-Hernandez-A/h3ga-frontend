@@ -42,7 +42,7 @@ interface Simulacion {
 }
 
 async function simular(page: Page, sim: Simulacion) {
-  await page.route('http://localhost:3001/api/**', async (route: Route) => {
+  await page.route('**/api/**', async (route: Route) => {
     const peticion = route.request()
     const { pathname } = new URL(peticion.url())
     const ruta = pathname.replace(/^\/api/, '')

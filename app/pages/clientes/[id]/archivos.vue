@@ -301,7 +301,7 @@ async function alSubirse(nuevo: DocumentoCliente) {
               v-model.number="filtroTipo"
               name="filtro-tipo"
               aria-label="Filtrar por tipo de documento"
-              class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              class="max-w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
             >
               <option value="">
                 Tipo de documento
