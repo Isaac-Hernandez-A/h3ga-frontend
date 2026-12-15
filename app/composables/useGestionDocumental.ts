@@ -12,7 +12,6 @@ import type {
 } from '~/types/gestion-documental-api'
 import { esEstatusActivo, esTareaPendiente } from '~/utils/gestion-etapas'
 import { useGestionSessionStore } from '~/stores/gestion-session'
-import { useBackendActivoStore } from '~/stores/backend-activo'
 import { useGestionApi } from '~/composables/useGestionApi'
 import { useEsperaGestion } from '~/composables/useEsperaGestion'
 
@@ -21,7 +20,6 @@ const POR_PAGINA = 20
 export function useGestionDocumental() {
   const api = useGestionApi()
   const sesion = useGestionSessionStore()
-  const backend = useBackendActivoStore()
   const espera = useEsperaGestion()
   // Lista completa del alcance; la paginación y los filtros se aplican en el cliente.
   const registros = ref<ClienteDocumental[]>([])
@@ -206,7 +204,7 @@ export function useGestionDocumental() {
     const turno = ++secuenciaAfores
     afores.value = []
     estadoAfores.value = 'pending'
-    if (backend.activo !== 'gestion' || !sesion.token || !sesion.verificarVigencia() || espera.bloqueado()) { estadoAfores.value = 'error'; return }
+if (!sesion.token || !sesion.verificarVigencia() || espera.bloqueado()) { estadoAfores.value = 'error'; return }
     try {
       const datos = await api.get<AforeGestion[]>('/catalogos/afores')
       if (turno !== secuenciaAfores) return
@@ -233,7 +231,7 @@ export function useGestionDocumental() {
     totalPaginas.value = 0
     pagina.value = 1
     estadoEtapas.value = 'pending'
-    if (backend.activo !== 'gestion' || !sesion.token || !sesion.verificarVigencia()) {
+    if (!sesion.token || !sesion.verificarVigencia()) {
       limpiarDatos()
       error.value = 'sesion'
       estado.value = 'error'
@@ -296,7 +294,7 @@ export function useGestionDocumental() {
     }
   }
 
-  watch(() => [backend.activo, sesion.token, sesion.usuario?.id, sesion.rol], () => {
+  watch(() => [sesion.token, sesion.usuario?.id, sesion.rol], () => {
     secuencia++
     limpiarDatos()
     secuenciaAfores++

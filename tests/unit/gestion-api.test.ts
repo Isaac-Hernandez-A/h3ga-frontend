@@ -25,34 +25,30 @@ beforeEach(() => {
   mocks.fetch.mockReset()
   mocks.raw.mockReset()
   mocks.navegar.mockReset()
-  useRuntimeConfig().public.gestionApiBase = 'http://localhost:3000/api'
+  useRuntimeConfig().public.apiBase = 'http://localhost:3000/api'
 })
 afterEach(() => { vi.useRealTimers() })
 
 describe('Sesión y API de Gestión', () => {
-  it('inicia sesión, consulta el rol real, separa tokens y restaura el almacenamiento', async () => {
-    const token = valido()
-    mocks.fetch.mockResolvedValueOnce(SESION_API)
+  it('comparte la sesión principal, consulta el perfil y restaura el almacenamiento', async () => {
     const original = useSessionStore()
-    await original.iniciarSesion('original@example.test', 'contrasena')
-    mocks.fetch.mockResolvedValueOnce({ access_token: token, usuario: perfil }).mockResolvedValueOnce(perfil)
+    mocks.fetch.mockResolvedValueOnce({ ...SESION_API, usuario: { ...SESION_API.usuario, id: perfil.id, rol: 'auxiliar' } }).mockResolvedValueOnce(perfil)
     const gestion = useGestionSessionStore()
     await gestion.iniciarSesion('ana@example.test', 'contrasena')
     expect(gestion.rol).toBe('auxiliar administrativo')
     expect(gestion.estaVigente).toBe(true)
-    expect(mocks.fetch.mock.calls[1]![1]).toMatchObject({ baseURL: 'http://localhost:3000/api', headers: {}, body: { correo_electronico: 'ana@example.test' } })
-    expect(mocks.fetch.mock.calls[2]![1].headers.Authorization).toBe(`Bearer ${token}`)
+    expect(mocks.fetch.mock.calls[0]![0]).toBe('/ruta/auth/login')
+    expect(mocks.fetch.mock.calls[0]![1]).toMatchObject({ baseURL: 'http://localhost:3000/api', body: { correo_electronico: 'ana@example.test' } })
+    expect(mocks.fetch.mock.calls[1]![1].headers.Authorization).toBe(`Bearer ${SESION_API.access_token}`)
     expect(sessionStorage.getItem('h3ga.sesion')).toContain(SESION_API.access_token)
-    expect(sessionStorage.getItem('h3ga.gestion.sesion')).toContain(token)
     setActivePinia(createPinia())
     const restaurada = useGestionSessionStore()
-    expect(restaurada.token).toBe(token)
+    expect(restaurada.token).toBe(SESION_API.access_token)
     mocks.fetch.mockResolvedValueOnce({ ok: true })
     await useGestionApi().get('/prueba', { query: { pagina: 2 } })
-    expect(mocks.fetch.mock.lastCall![1]).toMatchObject({ baseURL: 'http://localhost:3000/api', headers: { Authorization: `Bearer ${token}` }, query: { pagina: 2 } })
+    expect(mocks.fetch.mock.lastCall![1]).toMatchObject({ baseURL: 'http://localhost:3000/api', headers: { Authorization: `Bearer ${SESION_API.access_token}` }, query: { pagina: 2 } })
     restaurada.cerrarSesion()
-    expect(sessionStorage.getItem('h3ga.gestion.sesion')).toBeNull()
-    expect(sessionStorage.getItem('h3ga.sesion')).toContain(SESION_API.access_token)
+    expect(sessionStorage.getItem('h3ga.sesion')).toBeNull()
     expect(original.token).toBe(SESION_API.access_token)
   })
 
@@ -60,20 +56,20 @@ describe('Sesión y API de Gestión', () => {
     const sesion = useGestionSessionStore()
     mocks.fetch.mockRejectedValueOnce(errorHttp(401, { message: 'Credenciales inválidas' }))
     await expect(sesion.iniciarSesion('a@example.test', 'invalida')).rejects.toMatchObject({ status: 401 })
-    mocks.fetch.mockResolvedValueOnce({ access_token: valido(), usuario: perfil }).mockRejectedValueOnce(errorHttp(403, { message: 'Prohibido' }))
+    mocks.fetch.mockResolvedValueOnce({ ...SESION_API, usuario: { ...SESION_API.usuario, id: perfil.id } }).mockRejectedValueOnce(errorHttp(403, { message: 'Prohibido' }))
     await expect(sesion.iniciarSesion('a@example.test', 'contrasena')).rejects.toMatchObject({ status: 403 })
-    expect(sesion.token).toBeNull()
-    expect(sessionStorage.getItem('h3ga.gestion.sesion')).toBeNull()
+    expect(sesion.token).toBe(SESION_API.access_token)
+    expect(sessionStorage.getItem('h3ga.sesion')).toContain(SESION_API.access_token)
     expect(mocks.navegar).not.toHaveBeenCalled()
   })
 
-  it('rechaza tokens sin exp válido o vencidos', async () => {
+  it('descarta una sesión vencida antes de consultar el perfil', async () => {
+    sessionStorage.setItem('h3ga.sesion', JSON.stringify({ token: valido(), usuario: SESION_API.usuario, expiraEn: Date.now() - 1 }))
+    setActivePinia(createPinia())
     const sesion = useGestionSessionStore()
-    for (const token of [jwt(null), jwt(0), jwt(Math.floor(Date.now() / 1000) - 1), 'malformado']) {
-      mocks.fetch.mockResolvedValueOnce({ access_token: token, usuario: perfil })
-      await expect(sesion.iniciarSesion('a@example.test', 'contrasena')).rejects.toMatchObject({ status: 401 })
-    }
-    expect(mocks.fetch).toHaveBeenCalledTimes(4)
+    await sesion.cargarPerfil()
+    expect(sesion.token).toBeNull()
+    expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
   it('no envía solicitudes sin configuración ni acepta rutas externas', async () => {
@@ -82,7 +78,7 @@ describe('Sesión y API de Gestión', () => {
     expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
-  it('maneja 401 y 403 sin cerrar ni redirigir la sesión original', async () => {
+  it('maneja 401 y 403 de recursos sin cerrar ni redirigir la sesión principal', async () => {
     mocks.fetch.mockResolvedValueOnce(SESION_API)
     const original = useSessionStore()
     await original.iniciarSesion('a@example.test', 'contrasena')

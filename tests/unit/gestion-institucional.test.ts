@@ -14,14 +14,12 @@ const mocks = await vi.hoisted(async () => {
     obtenerArchivo: vi.fn(),
     eliminar: vi.fn(),
     sesion: reactive({} as Record<string, unknown>),
-    backend: reactive({} as Record<string, unknown>),
     ruta: reactive({ params: { id: '11111111-1111-4111-8111-111111111111' } }),
   }
 })
 
 vi.mock('~/composables/useGestionApi', () => ({ useGestionApi: () => ({ get: mocks.get, descargar: mocks.descargar, obtenerArchivo: mocks.obtenerArchivo, delete: mocks.eliminar }) }))
 vi.mock('~/stores/gestion-session', () => ({ useGestionSessionStore: () => mocks.sesion }))
-vi.mock('~/stores/backend-activo', () => ({ useBackendActivoStore: () => mocks.backend }))
 mockNuxtImport('useRoute', () => () => mocks.ruta)
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 
@@ -81,7 +79,6 @@ beforeEach(() => {
   mocks.sesion.rol = 'asesor'
   mocks.sesion.usuario = { id: 'asesor', nombre: 'Ana', apellido_paterno: 'Prueba', apellido_materno: null }
   mocks.sesion.verificarVigencia = () => true
-  mocks.backend.activo = 'gestion'
   mocks.ruta.params.id = id
 })
 

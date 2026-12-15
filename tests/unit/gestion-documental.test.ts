@@ -6,10 +6,9 @@ import Pagina from '~/pages/gestion-documental/index.vue'
 import Tarjeta from '~/components/gestion-documental/GestionDocumentalClienteCard.vue'
 import type { ClienteDocumental } from '~/types/gestion-documental'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), catalogo: vi.fn(), sesion: {} as Record<string, unknown>, backend: {} as Record<string, unknown> }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), catalogo: vi.fn(), sesion: {} as Record<string, unknown> }))
 vi.mock('~/composables/useGestionApi', () => ({ useGestionApi: () => ({ get: (ruta: string, opciones?: unknown) => ruta === '/catalogos/afores' ? mocks.catalogo(ruta, opciones) : opciones === undefined ? mocks.get(ruta) : mocks.get(ruta, opciones) }) }))
 vi.mock('~/stores/gestion-session', () => ({ useGestionSessionStore: () => mocks.sesion }))
-vi.mock('~/stores/backend-activo', () => ({ useBackendActivoStore: () => mocks.backend }))
 
 const completo: ClienteDocumental = {
   id: 'uno', nombre: 'Cliente Uno', asesor: 'Asesor A', fechaIngreso: '01/10/2026',
@@ -52,7 +51,6 @@ beforeEach(() => {
   mocks.get.mockReset()
   mocks.catalogo.mockReset().mockResolvedValue([{ id: 1, nombre: 'AFORE Ejemplo' }, { id: 2, nombre: 'AFORE Dos' }])
   mocks.sesion = reactive({ token: 'token', rol: 'asesor', usuario: { id: 'asesor-1', nombre: 'Ana', apellido_paterno: 'López', apellido_materno: null }, verificarVigencia: () => true })
-  mocks.backend = reactive({ activo: 'gestion' })
 })
 
 function responder(opciones: {

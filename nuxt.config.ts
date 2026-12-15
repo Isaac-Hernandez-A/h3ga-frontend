@@ -6,10 +6,12 @@ export default defineNuxtConfig({
   // El diseño solo existe en claro: sin esto, Nuxt UI sigue el modo oscuro del sistema y deja campos oscuros.
   // La clave propia descarta una preferencia "sistema" guardada antes por el navegador.
   colorMode: { preference: 'light', fallback: 'light', storageKey: 'h3ga-modo-color' },
+  devServer: {
+    port: 3001,
+  },
   runtimeConfig: {
     public: {
-      apiBase: 'http://localhost:3001/api/',
-      gestionApiBase: '',
+      apiBase: 'http://localhost:3000/api',
     },
   },
   app: {

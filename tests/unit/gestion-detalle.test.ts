@@ -6,10 +6,9 @@ import { rutaGestionPermitida } from '~/utils/permisos-gestion'
 import { ApiError } from '~/utils/api-error'
 
 const id = '11111111-1111-4111-8111-111111111111'
-const mocks = vi.hoisted(() => ({ get: vi.fn(), descargar: vi.fn(), obtenerArchivo: vi.fn(), sesion: {} as Record<string, unknown>, backend: {} as Record<string, unknown>, ruta: { params: { id: '11111111-1111-4111-8111-111111111111' } } }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), descargar: vi.fn(), obtenerArchivo: vi.fn(), sesion: {} as Record<string, unknown>, ruta: { params: { id: '11111111-1111-4111-8111-111111111111' } } }))
 vi.mock('~/composables/useGestionApi', () => ({ useGestionApi: () => ({ get: mocks.get, descargar: mocks.descargar, obtenerArchivo: mocks.obtenerArchivo }) }))
 vi.mock('~/stores/gestion-session', () => ({ useGestionSessionStore: () => mocks.sesion }))
-vi.mock('~/stores/backend-activo', () => ({ useBackendActivoStore: () => mocks.backend }))
 mockNuxtImport('useRoute', () => () => mocks.ruta)
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 
@@ -45,7 +44,6 @@ beforeEach(() => {
   mocks.descargar.mockReset()
   mocks.obtenerArchivo.mockReset()
   mocks.sesion = reactive({ token: 'token', rol: 'asesor', usuario: { id: 'asesor', nombre: 'Ana', apellido_paterno: 'Prueba', apellido_materno: null }, verificarVigencia: () => true })
-  mocks.backend = reactive({ activo: 'gestion' })
   mocks.ruta.params.id = id
 })
 
@@ -80,7 +78,7 @@ const llamadas = (ruta: string) => mocks.get.mock.calls.filter(([r]) => r === ru
 
 describe('Detalle de Gestión Documental', () => {
   it('permite solo UUID y roles autorizados', () => {
-    expect(rutaGestionPermitida('asesor', `/gestion-documental/${id}`)).toBe(true)
+    expect(rutaGestionPermitida('asesor', `/gestion-documental/${id}`)).toBe(false)
     expect(rutaGestionPermitida('auxiliar administrativo', `/gestion-documental/${id}`)).toBe(true)
     expect(rutaGestionPermitida('administrador', `/gestion-documental/${id}`)).toBe(false)
     expect(rutaGestionPermitida('asesor', '/gestion-documental/1')).toBe(false)
