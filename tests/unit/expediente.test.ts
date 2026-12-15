@@ -4,6 +4,8 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ExpedientePage from '~/pages/clientes/[id]/index.vue'
 import { diasHasta, edadDesde, formatearFechaCorta, formatearFechaHora, textoDias } from '~/utils/fechas'
 import type { Rol } from '~/types/sesion'
+import { nextTick } from 'vue'
+import { useGestionSessionStore } from '~/stores/gestion-session'
 import { SESION_API, errorHttp, stubFetch } from './ayudas'
 import { AFORES, ASESOR_B, LEYES, REGIMENES, USUARIOS_SUPERVISOR } from './clientes-datos'
 import { AVISOS, CLIENTE, DOCUMENTOS, ESTATUS, RESPUESTA_ETAPAS, enDiasISO, eventoDeOtroCliente, eventoProximo } from './expediente-datos'
@@ -252,6 +254,32 @@ describe('Expediente del cliente (ver detalles)', () => {
 
     expect(wrapper.find('a[data-accion="ver-archivos"]').attributes('href')).toBe(`/clientes/${CLIENTE.id}/archivos`)
     expect(wrapper.find('a[data-accion="regresar"]').attributes('href')).toBe('/clientes')
+  })
+
+  it('explica en qué se distingue el expediente de Gestión Documental', async () => {
+    const { wrapper } = await abrir()
+
+    const texto = wrapper.get('[data-aclaracion-documentos]').text()
+    expect(texto).toContain('expediente y los documentos del cliente, con su folio y estatus')
+    expect(texto).toContain('envíos de documentos por tarea del asesor')
+  })
+
+  it('"Ver envíos documentales" solo lo ve el auxiliar con permiso de Gestión Documental y lleva al mismo cliente', async () => {
+    const perfil = (rol: string) => ({ id: SESION_API.usuario.id, nombre: 'X', apellido_paterno: 'Y', apellido_materno: null, correo_electronico: 'x@y.z', rol_id: 1, activo: true, roles: { nombre: rol } })
+    for (const [rolSesion, rolGestion, esperado] of [
+      ['auxiliar', 'auxiliar administrativo', true],
+      ['auxiliar', null, false], // perfil de Gestión sin confirmar
+      ['asesor', 'asesor', false],
+      ['supervisor', 'administrador', false],
+    ] as const) {
+      const { wrapper } = await abrir({ rol: rolSesion })
+      useGestionSessionStore().usuario = rolGestion ? perfil(rolGestion) as never : null
+      await nextTick()
+      const enlace = wrapper.find('a[data-accion="ver-envios-documentales"]')
+      expect(enlace.exists(), `${rolSesion}/${rolGestion}`).toBe(esperado)
+      if (esperado) expect(enlace.attributes('href')).toBe(`/gestion-documental/${CLIENTE.id}`)
+      wrapper.unmount()
+    }
   })
 
   it('el enlace al Diagnóstico inicial F0 lo ven el Asesor y el Supervisor, pero no el Auxiliar', async () => {
