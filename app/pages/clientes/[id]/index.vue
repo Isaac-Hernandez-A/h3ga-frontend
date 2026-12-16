@@ -9,7 +9,9 @@ definePageMeta({ titulo: 'Expediente del cliente' })
 const id = String(useRoute().params.id)
 const expediente = useExpediente(id)
 const sesion = useSessionStore()
-const verAuxiliares = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'auxiliares.ver') : false))
+// El Asesor ya no ve "Auxiliares autorizados" aquí: autoriza desde Gestión Auxiliar (/gestion-auxiliar). El Supervisor
+// la sigue viendo, solo en lectura (autorizar es acción exclusiva del Asesor). El componente y el composable siguen intactos.
+const verAuxiliares = computed(() => (sesion.usuario ? sesion.usuario.rol !== 'asesor' && puede(sesion.usuario.rol, 'auxiliares.ver') : false))
 const gestion = useGestionSessionStore()
 // El enlace a los envíos documentales solo aparece si el rol tiene Gestión Documental y la entrada existe en el menú actual.
 const verEnviosDocumentales = computed(() =>
