@@ -28,6 +28,7 @@ describe('menuPara', () => {
       { etiqueta: 'Centro de avisos', ruta: '/avisos' },
       { etiqueta: 'Reportes', ruta: '/reportes' },
       { etiqueta: 'Modalidades', ruta: '/modalidades' },
+      { etiqueta: 'Servicios complementarios', ruta: '/servicios-complementarios' },
       { etiqueta: 'Diagnósticos', ruta: '/diagnosticos' },
       { etiqueta: 'Correcciones', ruta: '/correcciones' },
       { etiqueta: 'Gestión Auxiliar', ruta: '/gestion-auxiliar' },
@@ -60,10 +61,9 @@ describe('menuPara', () => {
     expect(etiquetas('auxiliar')).not.toContain('Usuarios y roles')
     expect(etiquetas('asesor')).not.toContain('Usuarios y roles')
     expect(etiquetas('supervisor')).not.toContain('Biblioteca')
-    // Ocultas por ahora (ver menu.ts): sin página o con una ruta que el backend no tiene.
-    for (const rol of ROLES) {
-      for (const oculta of ['Pensión final', 'Servicios complementarios']) expect(etiquetas(rol), `${rol} ${oculta}`).not.toContain(oculta)
-    }
+    // Oculta por ahora (ver menu.ts): Pensión final espera su backend propio (hoy usa datos de prueba).
+    for (const rol of ROLES) expect(etiquetas(rol), `${rol} Pensión final`).not.toContain('Pensión final')
+    expect(etiquetas('asesor')).toContain('Servicios complementarios')
   })
 
   it('cada entrada del menú es una ruta que el middleware permite a ese rol (menú y permisos no se contradicen)', () => {
