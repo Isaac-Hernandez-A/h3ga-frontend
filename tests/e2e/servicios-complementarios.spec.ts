@@ -64,3 +64,159 @@ test('consulta API, guarda observaciones y muestra documentos y agenda', async (
   expect(llamadas).toContain('GET /solicitudes/solicitud-ficticia/documentos')
   expect(llamadas).toContain('GET /solicitudes/solicitud-ficticia/agenda')
 })
+
+test('valida hora en agenda y registra alerta con el contrato nuevo', async ({ page }) => {
+  test.setTimeout(60_000)
+  const actual = { ...solicitud }
+  const alertas: Array<{ id: string, aviso: { id: string, fecha_alerta: string | null, atendido: boolean, eventos_agenda: { id: string, fecha: string, hora: string | null, motivo: string, estatus: string } | null } }> = []
+  let postBody: { motivo: string, fecha: string, hora: string } | null = null
+  let posts = 0
+  await page.route(`**${base}/**`, (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname.slice(base.length)
+    if (path === '/catalogos') return route.fulfill({ json: { servicios: [servicio], estados } })
+    if (path === '/solicitudes' && request.method() === 'GET') return route.fulfill({ json: { data: [actual], pagination: { page: 1, limit: 20, total: 1 } } })
+    if (path === '/solicitudes/solicitud-ficticia') return route.fulfill({ json: { ...actual, historial: [] } })
+    if (path === '/solicitudes/solicitud-ficticia/documentos') return route.fulfill({ json: [] })
+    if (path === '/solicitudes/solicitud-ficticia/agenda' && request.method() === 'GET') return route.fulfill({ json: alertas })
+    if (path === '/solicitudes/solicitud-ficticia/alertas' && request.method() === 'POST') {
+      posts += 1
+      postBody = request.postDataJSON() as { motivo: string, fecha: string, hora: string }
+      const creada = { id: 'alerta-1', aviso: { id: 'aviso-1', tipo: 'tramite', fecha_alerta: '2026-12-18T00:00:00.000Z', atendido: false, eventos_agenda: { id: 'evento-1', fecha: '2026-12-18T00:00:00.000Z', hora: '10:30:00', motivo: postBody.motivo, estatus: 'pendiente' } } }
+      alertas.unshift({ id: creada.id, aviso: { id: creada.aviso.id, fecha_alerta: creada.aviso.fecha_alerta, atendido: false, eventos_agenda: creada.aviso.eventos_agenda } })
+      return route.fulfill({ status: 201, json: creada })
+    }
+    return route.fulfill({ status: 404, json: { message: 'Ruta inesperada en la prueba' } })
+  })
+  await page.route('**/api/catalogos/tipos-documento', route => route.fulfill({ json: [] }))
+
+  await page.goto('/servicios-complementarios/solicitud-ficticia')
+  await expect(page.getByRole('heading', { name: 'María López', level: 3 })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('tab', { name: 'Agenda' }).click()
+  await page.getByRole('button', { name: 'Nueva alerta' }).click()
+
+  await page.getByRole('button', { name: 'Registrar alerta' }).click()
+  await expect(page.getByText('Captura el motivo de la cita.')).toBeVisible()
+  expect(posts).toBe(0)
+
+  await page.getByLabel('Motivo').fill('Revisión de documentos')
+  await page.getByRole('button', { name: 'Registrar alerta' }).click()
+  await expect(page.getByText('Selecciona la fecha de la cita.')).toBeVisible()
+  expect(posts).toBe(0)
+
+  await page.getByLabel('Fecha').fill('2026-12-18')
+  await page.getByRole('button', { name: 'Registrar alerta' }).click()
+  await expect(page.getByText('Selecciona la hora de la cita.')).toBeVisible()
+  expect(posts).toBe(0)
+
+  await page.getByLabel('Hora').evaluate((el) => {
+    const input = el as HTMLInputElement
+    input.value = '25:99'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await page.getByRole('button', { name: 'Registrar alerta' }).click()
+  await expect(page.locator('[role="alert"]')).toContainText(/Selecciona la hora de la cita\.|Introduce una hora válida\./)
+  expect(posts).toBe(0)
+
+  await page.getByLabel('Hora').fill('10:30')
+  await page.getByRole('button', { name: 'Registrar alerta' }).click()
+
+  await expect.poll(() => posts).toBe(1)
+  expect(postBody).toEqual({ motivo: 'Revisión de documentos', fecha: '2026-12-18', hora: '10:30' })
+  await expect(page.getByRole('row', { name: /Revisión de documentos/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /10:30 AM/ })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Nueva alerta' }).click()
+  await expect(page.getByLabel('Motivo')).toHaveValue('')
+  await expect(page.getByLabel('Fecha')).toHaveValue('')
+  await expect(page.getByLabel('Hora')).toHaveValue('')
+})
+
+test('muestra hora histórica nula y conserva datos ante error 400', async ({ page }) => {
+  test.setTimeout(60_000)
+  const actual = { ...solicitud }
+  let posts = 0
+  const alertas = [{
+    id: 'alerta-historica',
+    aviso: {
+      id: 'aviso-historico',
+      fecha_alerta: '2026-12-10T00:00:00.000Z',
+      atendido: false,
+      eventos_agenda: { id: 'evento-historico', fecha: '2026-12-10T00:00:00.000Z', hora: null, motivo: 'Cita histórica', estatus: 'pendiente' },
+    },
+  }]
+  await page.route(`**${base}/**`, (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname.slice(base.length)
+    if (path === '/catalogos') return route.fulfill({ json: { servicios: [servicio], estados } })
+    if (path === '/solicitudes' && request.method() === 'GET') return route.fulfill({ json: { data: [actual], pagination: { page: 1, limit: 20, total: 1 } } })
+    if (path === '/solicitudes/solicitud-ficticia') return route.fulfill({ json: { ...actual, historial: [] } })
+    if (path === '/solicitudes/solicitud-ficticia/documentos') return route.fulfill({ json: [] })
+    if (path === '/solicitudes/solicitud-ficticia/agenda' && request.method() === 'GET') return route.fulfill({ json: alertas })
+    if (path === '/solicitudes/solicitud-ficticia/alertas' && request.method() === 'POST') {
+      posts += 1
+      return route.fulfill({ status: 400, json: { message: 'La hora es obligatoria.' } })
+    }
+    return route.fulfill({ status: 404, json: { message: 'Ruta inesperada en la prueba' } })
+  })
+  await page.route('**/api/catalogos/tipos-documento', route => route.fulfill({ json: [] }))
+
+  await page.goto('/servicios-complementarios/solicitud-ficticia')
+  await expect(page.getByRole('heading', { name: 'María López', level: 3 })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('tab', { name: 'Agenda' }).click()
+  await expect(page.getByRole('row', { name: /Cita histórica/ })).toContainText('Sin hora registrada')
+
+  await page.getByRole('button', { name: 'Nueva alerta' }).click()
+  await page.getByLabel('Motivo').fill('Cita con error')
+  await page.getByLabel('Fecha').fill('2026-12-18')
+  await page.getByLabel('Hora').fill('09:15')
+  await page.getByRole('button', { name: 'Registrar alerta' }).click()
+
+  await expect.poll(() => posts).toBe(1)
+  await expect(page.getByText('La hora es obligatoria.')).toBeVisible()
+  await expect(page.getByLabel('Motivo')).toHaveValue('Cita con error')
+  await expect(page.getByLabel('Fecha')).toHaveValue('2026-12-18')
+  await expect(page.getByLabel('Hora')).toHaveValue('09:15')
+})
+
+test('acepta hora límite 00:00 en agenda de servicios complementarios', async ({ page }) => {
+  test.setTimeout(60_000)
+  const actual = { ...solicitud }
+  const alertas: Array<{ id: string, aviso: { id: string, fecha_alerta: string | null, atendido: boolean, eventos_agenda: { id: string, fecha: string, hora: string | null, motivo: string, estatus: string } | null } }> = []
+  let postBody: { motivo: string, fecha: string, hora: string } | null = null
+  await page.route(`**${base}/**`, (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname.slice(base.length)
+    if (path === '/catalogos') return route.fulfill({ json: { servicios: [servicio], estados } })
+    if (path === '/solicitudes' && request.method() === 'GET') return route.fulfill({ json: { data: [actual], pagination: { page: 1, limit: 20, total: 1 } } })
+    if (path === '/solicitudes/solicitud-ficticia') return route.fulfill({ json: { ...actual, historial: [] } })
+    if (path === '/solicitudes/solicitud-ficticia/documentos') return route.fulfill({ json: [] })
+    if (path === '/solicitudes/solicitud-ficticia/agenda' && request.method() === 'GET') return route.fulfill({ json: alertas })
+    if (path === '/solicitudes/solicitud-ficticia/alertas' && request.method() === 'POST') {
+      postBody = request.postDataJSON() as { motivo: string, fecha: string, hora: string }
+      const creada = { id: 'alerta-0', aviso: { id: 'aviso-0', tipo: 'tramite', fecha_alerta: '2026-12-18T00:00:00.000Z', atendido: false, eventos_agenda: { id: 'evento-0', fecha: '2026-12-18T00:00:00.000Z', hora: '00:00:00', motivo: postBody.motivo, estatus: 'pendiente' } } }
+      alertas.unshift({ id: creada.id, aviso: { id: creada.aviso.id, fecha_alerta: creada.aviso.fecha_alerta, atendido: false, eventos_agenda: creada.aviso.eventos_agenda } })
+      return route.fulfill({ status: 201, json: creada })
+    }
+    return route.fulfill({ status: 404, json: { message: 'Ruta inesperada en la prueba' } })
+  })
+  await page.route('**/api/catalogos/tipos-documento', route => route.fulfill({ json: [] }))
+
+  await page.goto('/servicios-complementarios/solicitud-ficticia')
+  await expect(page.getByRole('heading', { name: 'María López', level: 3 })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('tab', { name: 'Agenda' }).click()
+  await page.getByRole('button', { name: 'Nueva alerta' }).click()
+  await page.getByLabel('Motivo').fill('Cita madrugada')
+  await page.getByLabel('Fecha').fill('2026-12-18')
+  await page.getByLabel('Hora').fill('00:00')
+  await page.getByRole('button', { name: 'Registrar alerta' }).click()
+
+  await expect.poll(() => postBody?.hora).toBe('00:00')
+  await expect(page.getByRole('row', { name: /Cita madrugada/ })).toContainText('12:00 AM')
+})
+
+

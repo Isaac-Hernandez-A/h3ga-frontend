@@ -54,15 +54,32 @@ function errorDe(error: unknown) {
   if (error instanceof ApiError && error.status === 401) void sesion.cerrarSesion()
   return mensajeErrorServicio(error)
 }
+
 async function cargarCatalogos() {
-  cargandoCatalogos.value = true; errorCatalogos.value = ''
+  cargandoCatalogos.value = true
+  errorCatalogos.value = ''
+
   try {
     catalogos.value = await api.catalogos()
-    await Promise.all([cargarListado(), cargarIndicadores()])
+
+    console.log('Catálogos recibidos:', catalogos.value)
+    console.log('Servicios recibidos:', catalogos.value.servicios)
+    console.log('Estados recibidos:', catalogos.value.estados)
+
+    await Promise.all([
+      cargarListado(),
+      cargarIndicadores()
+    ])
   }
-  catch (error) { errorCatalogos.value = errorDe(error) }
-  finally { cargandoCatalogos.value = false }
+  catch (error) {
+    console.error('Error al cargar catálogos:', error)
+    errorCatalogos.value = errorDe(error)
+  }
+  finally {
+    cargandoCatalogos.value = false
+  }
 }
+
 async function cargarListado() {
   const actual = ++solicitudLista
   cargandoLista.value = true; errorLista.value = ''
