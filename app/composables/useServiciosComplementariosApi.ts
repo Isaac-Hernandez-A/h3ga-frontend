@@ -1,7 +1,7 @@
 import { useGestionApi } from '~/composables/useGestionApi'
 import { useSessionStore } from '~/stores/session'
 import { ApiError } from '~/utils/api-error'
-import type { AvisoServicio, CatalogosServicio, ClienteServicio, DetalleSolicitudServicio, DocumentoServicio, NuevaAlertaServicio, PaginaServicio, SolicitudServicio, VinculoDocumentoServicio } from '~/types/servicios-complementarios'
+import type { AvisoServicio, CatalogosServicio, ClienteServicio, CrearAlertaServicio, DetalleSolicitudServicio, DocumentoServicio, NuevaAlertaServicio, PaginaServicio, SolicitudServicio, VinculoDocumentoServicio } from '~/types/servicios-complementarios'
 
 const BASE = '/gestion/servicios-complementarios'
 const solicitud = (id: string) => `${BASE}/solicitudes/${encodeURIComponent(id)}`
@@ -50,6 +50,6 @@ export function useServiciosComplementariosApi() {
     eliminarDocumento,
     desvincularDocumento: (id: string, documentoId: string) => api.delete<unknown>(documento(id, documentoId)),
     agenda: (id: string) => api.get<AvisoServicio[]>(`${solicitud(id)}/agenda`),
-    crearAlerta: (id: string, body: { motivo: string, fecha: string }) => api.post<NuevaAlertaServicio>(`${solicitud(id)}/alertas`, body),
+    crearAlerta: (id: string, body: CrearAlertaServicio) => api.post<NuevaAlertaServicio>(`${solicitud(id)}/alertas`, body),
   }
 }

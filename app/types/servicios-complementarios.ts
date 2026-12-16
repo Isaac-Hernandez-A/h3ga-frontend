@@ -61,7 +61,13 @@ export interface AvisoServicio {
   }
 }
 
+export interface CrearAlertaServicio {
+  motivo: string
+  fecha: string
+  hora: string
+}
+
 export interface NuevaAlertaServicio {
   id: string
-  aviso: { id: string, tipo: string, fecha_alerta: string | null, atendido: boolean, eventos_agenda: { id: string, fecha: string, hora: string | null, motivo: string, estatus: string } }
+  aviso: { id: string, tipo: string, fecha_alerta: string | null, atendido: boolean, eventos_agenda: { id: string, fecha: string, hora: string, motivo: string, estatus: string } }
 }
