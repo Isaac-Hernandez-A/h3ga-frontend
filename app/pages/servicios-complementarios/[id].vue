@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import type { ClienteBackend } from "~/types/modalidades-api";
+import type { Cliente, CatalogosCliente } from "~/types/cliente";
+import { useClientes } from "~/composables/useClientes";
 import type {
   CatalogosServicio,
   DetalleSolicitudServicio,
 } from "~/types/servicios-complementarios";
+
+import type {
+  EtapasCliente,
+  EstatusTramite,
+  EventoAgenda
+} from "~/types/expediente";
 import { useServiciosComplementariosApi } from "~/composables/useServiciosComplementariosApi";
 import {
   colorEstadoServicio,
@@ -17,7 +24,7 @@ import { useGestionSessionStore } from "~/stores/gestion-session";
 import { ApiError } from "~/utils/api-error";
 import DocumentosPanel from "~/components/servicios-complementarios/DocumentosPanel.vue";
 import AgendaPanel from "~/components/servicios-complementarios/AgendaPanel.vue";
-import ModalidadesPerfil from "~/components/modalidades/ModalidadesPerfil.vue";
+import ClientePerfil from "~/components/ClientePerfil.vue";
 
 definePageMeta({ titulo: "Servicios complementarios" });
 const route = useRoute();
@@ -42,21 +49,17 @@ const cambioAbierto = ref(false);
 const bajaAbierta = ref(false);
 const nuevoServicio = ref<number | null>(null);
 
-const clientePerfil = computed<ClienteBackend | null>(() => {
-  const cliente = solicitud.value?.clientes;
-  if (!cliente) return null;
-  return {
-    id: cliente.id,
-    nombre: cliente.nombre,
-    apellido_paterno: cliente.apellido_paterno,
-    apellido_materno: cliente.apellido_materno,
-    fecha_ingreso: null,
-    nss: null,
-    semanas_imss_reconocidas: null,
-    afore: null,
-    regimen_principal: null,
-  };
-});
+const clientesApi = useClientes();
+
+const datosClientePerfil = ref<Cliente | null>(null);
+const catalogosCliente = ref<CatalogosCliente | null>(null);
+  const apiGeneral = useApi();
+
+const etapasCliente = ref<EtapasCliente | null>(null);
+const estatusCliente = ref<EstatusTramite[]>([]);
+const eventosCliente = ref<EventoAgenda[] | null>(null);
+const errorPerfil = ref("");
+
 const asesor = computed(() =>
   [
     sesion.usuario?.nombre,
@@ -122,25 +125,96 @@ function sincronizarFormulario(s: DetalleSolicitudServicio) {
   fechaEdicion.value = fechaCivilServicio(s.fecha_compromiso);
   observaciones.value = s.observaciones ?? "";
 }
+
 async function cargarDetalle() {
   const actual = ++turnoDetalle;
   const id = String(route.params.id ?? "");
+
   solicitud.value = null;
+  datosClientePerfil.value = null;
+  catalogosCliente.value = null;
+  etapasCliente.value = null;
+  estatusCliente.value = [];
+  eventosCliente.value = null;
+
   cargandoDetalle.value = true;
   errorDetalle.value = "";
+  errorPerfil.value = "";
   tab.value = "seguimiento";
+
   try {
     const resultado = await api.detalle(id);
-    if (actual === turnoDetalle) {
-      solicitud.value = resultado;
-      sincronizarFormulario(resultado);
+
+    if (actual !== turnoDetalle) return;
+
+    solicitud.value = resultado;
+    sincronizarFormulario(resultado);
+
+    try {
+      const clienteId = resultado.clientes.id;
+      const cliente = await clientesApi.obtener(clienteId);
+
+      if (actual !== turnoDetalle) return;
+
+      datosClientePerfil.value = cliente;
+
+      const [catalogos, etapas, estatus, eventos] =
+        await Promise.allSettled([
+          clientesApi.catalogos(),
+          apiGeneral.get<EtapasCliente>(
+            `/clientes/${clienteId}/etapas`
+          ),
+          apiGeneral.get<EstatusTramite[]>(
+            "/catalogos/estatus"
+          ),
+          apiGeneral.get<EventoAgenda[]>("/agenda")
+        ]);
+
+      if (actual !== turnoDetalle) return;
+
+      if (catalogos.status === "fulfilled") {
+        catalogosCliente.value = catalogos.value;
+      }
+
+      if (etapas.status === "fulfilled") {
+        etapasCliente.value = etapas.value;
+        console.log("Etapas del cliente:", etapasCliente.value);
+      }
+
+      if (estatus.status === "fulfilled") {
+        estatusCliente.value = estatus.value;
+      }
+
+      if (eventos.status === "fulfilled") {
+        eventosCliente.value = eventos.value;
+      }
+
+      if (
+        [catalogos, etapas, estatus, eventos].some(
+          resultado => resultado.status === "rejected"
+        )
+      ) {
+        errorPerfil.value =
+          "No se pudo cargar toda la información del perfil.";
+      }
+
+    } catch (error) {
+      if (actual === turnoDetalle) {
+        errorPerfil.value = errorDe(error);
+      }
     }
+
   } catch (error) {
-    if (actual === turnoDetalle) errorDetalle.value = errorDe(error);
+    if (actual === turnoDetalle) {
+      errorDetalle.value = errorDe(error);
+    }
   } finally {
-    if (actual === turnoDetalle) cargandoDetalle.value = false;
+    if (actual === turnoDetalle) {
+      cargandoDetalle.value = false;
+    }
   }
 }
+
 async function actualizarDetalle() {
   const actual = ++turnoDetalle;
   const id = String(route.params.id ?? "");
@@ -259,12 +333,24 @@ onMounted(() => {
     >
     <template v-else>
       <div class="grid grid-cols-1 items-start gap-6 desktop:grid-cols-12">
-        <ModalidadesPerfil
-          v-if="clientePerfil"
-          :cliente="clientePerfil"
-          :seguimiento="[]"
-          :asesor="asesor"
-        />
+        <div class="min-w-0 desktop:col-span-4">
+          <ClientePerfil
+            v-if="datosClientePerfil"
+            :cliente="datosClientePerfil"
+            :etapas="etapasCliente?.etapas ?? []"
+            :estatus="estatusCliente"
+            :catalogos="catalogosCliente"
+            :asesor-nombre="asesor"
+            :eventos="eventosCliente"
+          />
+
+          <UAlert
+            v-if="errorPerfil"
+            color="error"
+            title="No se pudo cargar el perfil completo"
+            :description="errorPerfil"
+          />
+        </div>
         <div class="min-w-0 space-y-6 desktop:col-span-8">
           <UCard
             ><div class="flex flex-wrap items-start justify-between gap-4">

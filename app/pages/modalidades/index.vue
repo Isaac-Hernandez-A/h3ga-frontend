@@ -60,7 +60,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     <div class="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_auto_auto_auto] xl:items-end">
         <label class="block text-sm">Buscar cliente<input v-model="busqueda" type="search" placeholder="Buscar..." class="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
-        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in catalogos?.estatus ?? []" :key="item.id" :value="String(item.id)">{{ item.etiqueta }}</option></select></label>
+        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in catalogos?.estatus ?? []" :key="item.id" :value="String(item.id)">{{ item.nombre }}</option></select></label>
         <label class="block text-sm">Cita IMSS desde<input v-model="desde" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
         <label class="block text-sm">Cita IMSS hasta<input v-model="hasta" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
       </div>
@@ -185,7 +185,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     </UButton>
 
     <UButton
-      :to="`/modalidades/${cliente.id}?tab=archivos`"
+      :to="`/clientes/${cliente.id}`"
       icon="i-lucide-folder-open"
       variant="outline"
       color="neutral"

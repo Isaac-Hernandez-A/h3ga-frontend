@@ -1,81 +1,167 @@
 <script setup lang="ts">
-import type { Aviso } from '~/types/aviso'
-import type { DocumentoCliente, EstatusTramite, EtapaCliente, EtapasCliente, EventoAgenda } from '~/types/expediente'
-import type { Usuario } from '~/types/usuario'
-import { proximaCita, horaCorta } from '~/utils/citas'
-import { claseEstatus, esEtapaActual } from '~/utils/etapas'
-import { diasHasta, formatearFechaCorta, formatearFechaHora, textoDias } from '~/utils/fechas'
-import { puede } from '~/utils/permisos'
+import type { Aviso } from "~/types/aviso";
+import type {
+  DocumentoCliente,
+  EstatusTramite,
+  EtapaCliente,
+  EtapasCliente,
+  EventoAgenda,
+} from "~/types/expediente";
+import type { Usuario } from "~/types/usuario";
+import { proximaCita, horaCorta } from "~/utils/citas";
+import { claseEstatus, esEtapaActual } from "~/utils/etapas";
+import {
+  diasHasta,
+  formatearFechaCorta,
+  formatearFechaHora,
+  textoDias,
+} from "~/utils/fechas";
+import { puede } from "~/utils/permisos";
 
 const props = defineProps<{
-  clienteId: string
-  etapas: EtapasCliente | null
-  estatus: EstatusTramite[]
-  eventos: EventoAgenda[] | null
-  avisos: Aviso[]
-  documentos: DocumentoCliente[]
-  usuarios: Usuario[]
-}>()
-const emit = defineEmits<{ actualizar: [] }>()
+  clienteId: string;
+  etapas: EtapasCliente | null;
+  estatus: EstatusTramite[];
+  eventos: EventoAgenda[] | null;
+  avisos: Aviso[];
+  documentos: DocumentoCliente[];
+  usuarios: Usuario[];
+}>();
+const emit = defineEmits<{ actualizar: [] }>();
 
-const sesion = useSessionStore()
-const toast = useToast()
+const sesion = useSessionStore();
+const toast = useToast();
+
+const api = useApi();
+
+interface ModalidadAsignada {
+  modalidad: string;
+}
+
+const modalidadesAsignadas = ref<string[]>([]);
+const asignacionesDisponibles = ref(false);
+
+async function cargarModalidadesAsignadas() {
+  asignacionesDisponibles.value = false;
+  modalidadesAsignadas.value = [];
+
+  try {
+    const respuesta = await api.get<{
+      modalidades: ModalidadAsignada[];
+    } | null>(`/gestion/modalidades/clientes/${props.clienteId}/modalidades`);
+
+    modalidadesAsignadas.value =
+      respuesta?.modalidades.map((m) => m.modalidad) ?? [];
+
+    asignacionesDisponibles.value = true;
+  } catch {
+    asignacionesDisponibles.value = false;
+  }
+}
+
+watch(() => props.clienteId, cargarModalidadesAsignadas, { immediate: true });
 
 // Solo el Asesor cambia estatus y avance; los demás roles ven las etapas y su historial.
-const puedeCambiar = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'etapas.cambiarEstatus') : false))
+const puedeCambiar = computed(() =>
+  sesion.usuario ? puede(sesion.usuario.rol, "etapas.cambiarEstatus") : false,
+);
 
-const etapaACambiar = ref<EtapaCliente | null>(null)
-const cambioAbierto = ref(false)
-const etapaHistorial = ref<EtapaCliente | null>(null)
-const historialAbierto = ref(false)
+function modalidadPermitida(etapa: EtapaCliente): boolean {
+  const modalidades: Record<number, string> = {
+    5: 'modalidad_10',
+    6: 'modalidad_40',
+    7: 'modalidad_40_retroactiva',
+  }
+
+  const modalidad = modalidades[etapa.numero_paso]
+
+  if (!modalidad) return true
+
+  return asignacionesDisponibles.value &&
+    modalidadesAsignadas.value.includes(modalidad)
+}
+
+const etapaACambiar = ref<EtapaCliente | null>(null);
+const cambioAbierto = ref(false);
+const etapaHistorial = ref<EtapaCliente | null>(null);
+const historialAbierto = ref(false);
 
 function abrirCambio(etapa: EtapaCliente) {
+  if (!puedeCambiar.value || !modalidadPermitida(etapa)) {
+    return
+  }
+
   etapaACambiar.value = etapa
   cambioAbierto.value = true
 }
+
 function abrirHistorial(etapa: EtapaCliente) {
-  etapaHistorial.value = etapa
-  historialAbierto.value = true
+  etapaHistorial.value = etapa;
+  historialAbierto.value = true;
 }
 function alCambiar(etapa: EtapaCliente) {
-  cambioAbierto.value = false
-  emit('actualizar')
-  toast.add({ title: 'Estatus actualizado', description: etapa.nombre, color: 'success' })
+  cambioAbierto.value = false;
+  emit("actualizar");
+  toast.add({
+    title: "Estatus actualizado",
+    description: etapa.nombre,
+    color: "success",
+  });
 }
 
-const pestana = ref<'resumen' | 'todas'>('resumen')
-const nombreEstatus = (id: number) => props.estatus.find(e => e.id === id)?.nombre ?? ''
+const pestana = ref<"resumen" | "todas">("resumen");
+const nombreEstatus = (id: number) =>
+  props.estatus.find((e) => e.id === id)?.nombre ?? "";
 
-const lista = computed(() => props.etapas?.etapas ?? [])
-const actuales = computed(() => lista.value.filter(e => esEtapaActual(e.estatus_id)))
-const cita = computed(() => (props.eventos ? proximaCita(props.eventos, props.clienteId) : null))
-const ultimaActualizacion = computed(() => lista.value.map(e => e.actualizado_el).sort().at(-1) ?? null)
+const lista = computed(() => props.etapas?.etapas ?? []);
+const actuales = computed(() =>
+  lista.value.filter((e) => esEtapaActual(e.estatus_id)),
+);
+const cita = computed(() =>
+  props.eventos ? proximaCita(props.eventos, props.clienteId) : null,
+);
+const ultimaActualizacion = computed(
+  () =>
+    lista.value
+      .map((e) => e.actualizado_el)
+      .sort()
+      .at(-1) ?? null,
+);
 
 // Lo que requiere atención de este cliente: avisos pendientes de sus etapas o citas, y documentos por confirmar.
 const alertas = computed(() => {
-  const textos: string[] = []
+  const textos: string[] = [];
   for (const aviso of props.avisos) {
-    const etapa = lista.value.find(e => e.id === aviso.etapa_tramite_id)
-    const evento = props.eventos?.find(e => e.id === aviso.evento_id && e.cliente_id === props.clienteId)
-    if (etapa) textos.push(`Aviso pendiente de la etapa “${etapa.nombre}”.`)
-    else if (evento) textos.push(`Aviso de cita: ${evento.motivo} el ${formatearFechaCorta(evento.fecha)}.`)
+    const etapa = lista.value.find((e) => e.id === aviso.etapa_tramite_id);
+    const evento = props.eventos?.find(
+      (e) => e.id === aviso.evento_id && e.cliente_id === props.clienteId,
+    );
+    if (etapa) textos.push(`Aviso pendiente de la etapa “${etapa.nombre}”.`);
+    else if (evento)
+      textos.push(
+        `Aviso de cita: ${evento.motivo} el ${formatearFechaCorta(evento.fecha)}.`,
+      );
   }
-  const porConfirmar = props.documentos.filter(d => d.estatus === 'por_confirmar').length
-  if (porConfirmar) textos.push(`${porConfirmar} ${porConfirmar === 1 ? 'documento pendiente' : 'documentos pendientes'} de confirmar.`)
-  return textos
-})
+  const porConfirmar = props.documentos.filter(
+    (d) => d.estatus === "por_confirmar",
+  ).length;
+  if (porConfirmar)
+    textos.push(
+      `${porConfirmar} ${porConfirmar === 1 ? "documento pendiente" : "documentos pendientes"} de confirmar.`,
+    );
+  return textos;
+});
 
 const clasePestana = (activa: boolean) => [
-  'border-b-2 px-4 py-3 font-medium transition-colors',
-  activa ? 'border-acento-500 text-profundo-900' : 'border-transparent text-neutral-500 hover:text-neutral-700',
-]
+  "border-b-2 px-4 py-3 font-medium transition-colors",
+  activa
+    ? "border-acento-500 text-profundo-900"
+    : "border-transparent text-neutral-500 hover:text-neutral-700",
+];
 </script>
 
 <template>
-  <section
-    data-seguimiento
-    class="rounded-2xl bg-white p-6 shadow-sm"
-  >
+  <section data-seguimiento class="rounded-2xl bg-white p-6 shadow-sm">
     <p class="text-xs font-medium uppercase tracking-wide text-marca-700">
       Seguimiento de trámite
     </p>
@@ -91,10 +177,7 @@ const clasePestana = (activa: boolean) => [
     </p>
 
     <template v-else>
-      <div
-        role="tablist"
-        class="mt-4 flex border-b border-neutral-200"
-      >
+      <div role="tablist" class="mt-4 flex border-b border-neutral-200">
         <button
           type="button"
           role="tab"
@@ -115,16 +198,15 @@ const clasePestana = (activa: boolean) => [
         </button>
       </div>
 
-      <div
-        v-if="pestana === 'resumen'"
-        class="mt-5 space-y-5"
-      >
+      <div v-if="pestana === 'resumen'" class="mt-5 space-y-5">
         <div
           data-avance-global
           class="rounded-xl border border-neutral-200 p-5"
         >
           <div class="flex items-end justify-between">
-            <p class="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            <p
+              class="text-xs font-medium uppercase tracking-wide text-neutral-500"
+            >
               Avance global del trámite
             </p>
             <p class="font-display text-3xl font-semibold text-profundo-700">
@@ -146,10 +228,7 @@ const clasePestana = (activa: boolean) => [
           </div>
         </div>
 
-        <div
-          v-if="actuales.length"
-          class="grid gap-4 md:grid-cols-2"
-        >
+        <div v-if="actuales.length" class="grid gap-4 md:grid-cols-2">
           <article
             v-for="etapa in actuales"
             :key="etapa.id"
@@ -157,16 +236,22 @@ const clasePestana = (activa: boolean) => [
             class="rounded-xl border border-neutral-200 p-5"
           >
             <div class="flex items-center justify-between gap-2">
-              <span class="rounded bg-marca-100 px-2 py-0.5 text-sm font-semibold text-marca-800">Paso {{ etapa.numero_paso }}</span>
+              <span
+                class="rounded bg-marca-100 px-2 py-0.5 text-sm font-semibold text-marca-800"
+                >Paso {{ etapa.numero_paso }}</span
+              >
               <span
                 class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-medium"
                 :class="claseEstatus(etapa.estatus_id)"
-              >{{ nombreEstatus(etapa.estatus_id) }}</span>
+                >{{ nombreEstatus(etapa.estatus_id) }}</span
+              >
             </div>
             <h3 class="mt-3 text-lg font-semibold text-profundo-900">
               {{ etapa.nombre }}
             </h3>
-            <p class="mt-4 text-xs font-medium uppercase tracking-wide text-neutral-500">
+            <p
+              class="mt-4 text-xs font-medium uppercase tracking-wide text-neutral-500"
+            >
               Avance actual
             </p>
             <p class="font-semibold text-profundo-700">
@@ -185,10 +270,7 @@ const clasePestana = (activa: boolean) => [
                 :style="{ width: `${etapa.avance_porcentaje}%` }"
               />
             </div>
-            <p
-              v-if="etapa.motivo_rechazo"
-              class="mt-3 text-sm text-red-700"
-            >
+            <p v-if="etapa.motivo_rechazo" class="mt-3 text-sm text-red-700">
               Motivo: {{ etapa.motivo_rechazo }}
             </p>
             <p
@@ -201,7 +283,8 @@ const clasePestana = (activa: boolean) => [
               v-if="etapa.fecha_compromiso"
               class="mt-2 text-sm text-neutral-600"
             >
-              Fecha compromiso: {{ formatearFechaCorta(etapa.fecha_compromiso) }}
+              Fecha compromiso:
+              {{ formatearFechaCorta(etapa.fecha_compromiso) }}
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
               <UButton
@@ -209,6 +292,7 @@ const clasePestana = (activa: boolean) => [
                 size="sm"
                 icon="i-lucide-refresh-cw"
                 data-accion="cambiar-estatus"
+                :disabled="!modalidadPermitida(etapa)"
                 class="bg-acento-500 font-medium text-profundo-900 hover:bg-acento-400"
                 @click="abrirCambio(etapa)"
               >
@@ -239,50 +323,51 @@ const clasePestana = (activa: boolean) => [
             data-proxima-cita
             class="rounded-xl border border-neutral-200 p-5"
           >
-            <p class="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            <p
+              class="text-xs font-medium uppercase tracking-wide text-neutral-500"
+            >
               Próxima cita
             </p>
             <template v-if="eventos === null">
-              <p class="mt-2 text-neutral-600">
-                No disponible
-              </p>
+              <p class="mt-2 text-neutral-600">No disponible</p>
             </template>
             <template v-else-if="cita">
-              <p class="mt-2 font-display text-2xl font-semibold text-profundo-900">
-                {{ formatearFechaCorta(cita.fecha) }} · {{ horaCorta(cita.hora) }}
+              <p
+                class="mt-2 font-display text-2xl font-semibold text-profundo-900"
+              >
+                {{ formatearFechaCorta(cita.fecha) }} ·
+                {{ horaCorta(cita.hora) }}
               </p>
               <p class="text-sm text-neutral-600">
                 {{ cita.motivo }} · {{ textoDias(diasHasta(cita.fecha)) }}
               </p>
             </template>
-            <p
-              v-else
-              class="mt-2 text-neutral-600"
-            >
-              Sin citas programadas
-            </p>
+            <p v-else class="mt-2 text-neutral-600">Sin citas programadas</p>
           </div>
           <div
             data-ultima-actualizacion
             class="rounded-xl border border-neutral-200 p-5"
           >
-            <p class="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            <p
+              class="text-xs font-medium uppercase tracking-wide text-neutral-500"
+            >
               Última actualización
             </p>
-            <p class="mt-2 font-display text-2xl font-semibold text-profundo-900">
-              {{ ultimaActualizacion ? formatearFechaHora(ultimaActualizacion) : '—' }}
+            <p
+              class="mt-2 font-display text-2xl font-semibold text-profundo-900"
+            >
+              {{
+                ultimaActualizacion
+                  ? formatearFechaHora(ultimaActualizacion)
+                  : "—"
+              }}
             </p>
           </div>
         </div>
 
         <div>
-          <h3 class="mb-3 text-lg text-profundo-700">
-            Alertas
-          </h3>
-          <ul
-            v-if="alertas.length"
-            class="space-y-3"
-          >
+          <h3 class="mb-3 text-lg text-profundo-700">Alertas</h3>
+          <ul v-if="alertas.length" class="space-y-3">
             <li
               v-for="alerta in alertas"
               :key="alerta"
@@ -296,12 +381,7 @@ const clasePestana = (activa: boolean) => [
               {{ alerta }}
             </li>
           </ul>
-          <p
-            v-else
-            class="text-neutral-600"
-          >
-            Sin alertas por ahora.
-          </p>
+          <p v-else class="text-neutral-600">Sin alertas por ahora.</p>
         </div>
       </div>
 
@@ -315,13 +395,19 @@ const clasePestana = (activa: boolean) => [
           data-etapa-fila
           class="flex items-center gap-4 px-4 py-3"
         >
-          <span class="w-8 shrink-0 text-center font-semibold text-neutral-500">{{ etapa.numero_paso }}</span>
+          <span
+            class="w-8 shrink-0 text-center font-semibold text-neutral-500"
+            >{{ etapa.numero_paso }}</span
+          >
           <span class="flex-1 text-neutral-900">{{ etapa.nombre }}</span>
-          <span class="w-12 text-right text-sm text-neutral-600">{{ etapa.avance_porcentaje }}%</span>
+          <span class="w-12 text-right text-sm text-neutral-600"
+            >{{ etapa.avance_porcentaje }}%</span
+          >
           <span
             class="w-44 whitespace-nowrap rounded-full px-2.5 py-0.5 text-center text-sm font-medium"
             :class="claseEstatus(etapa.estatus_id)"
-          >{{ nombreEstatus(etapa.estatus_id) }}</span>
+            >{{ nombreEstatus(etapa.estatus_id) }}</span
+          >
           <span class="flex w-20 shrink-0 justify-end gap-1">
             <UButton
               v-if="puedeCambiar"
@@ -330,6 +416,7 @@ const clasePestana = (activa: boolean) => [
               variant="ghost"
               icon="i-lucide-refresh-cw"
               data-accion="cambiar-estatus"
+              :disabled="!modalidadPermitida(etapa)"
               :aria-label="`Cambiar estatus de ${etapa.nombre}`"
               @click="abrirCambio(etapa)"
             />
