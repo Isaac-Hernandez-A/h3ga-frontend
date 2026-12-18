@@ -309,6 +309,7 @@ async function confirmarNoValidarDocumento() {
 }
 
 async function validarDocumento(documento: DocumentoEnvioAuxiliar) {
+
   if (
     !esAsesor.value ||
     limiteActivo() ||
