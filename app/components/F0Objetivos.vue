@@ -8,6 +8,9 @@ const emit = defineEmits<{ cliente: [cliente: Cliente], objetivos: [ids: number[
 
 const clientes = useClientes()
 const objetivos = useObjetivos(props.cliente.id)
+const diagnostico = useDiagnostico(props.cliente.id)
+const api = useApi()
+const guardando = ref(false)
 
 const OBJETIVOS_CLIENTE = [
   { valor: 'pensionarse_asap', etiqueta: 'Pensionarse lo antes posible' },
@@ -19,30 +22,148 @@ const objetivoCliente = ref<string>(props.cliente.objetivo_cliente)
 const seleccion = ref(new Set<number>(props.marcados))
 const error = ref<string | null>(null)
 
+  type ModalidadAplicable =
+  | 'modalidad_10'
+  | 'modalidad_40'
+  | 'modalidad_40_retroactiva'
+
+const MODALIDADES_POR_NOMBRE: Record<
+  string,
+  ModalidadAplicable
+> = {
+  'Modalidad 10': 'modalidad_10',
+  'Modalidad 40': 'modalidad_40',
+  'Modalidad 40 retroactiva': 'modalidad_40_retroactiva',
+}
+
+function obtenerModalidades(ids: Set<number>) {
+  return props.catalogo
+    .filter(objetivo => ids.has(objetivo.id))
+    .map(objetivo => MODALIDADES_POR_NOMBRE[objetivo.nombre])
+    .filter(
+      (modalidad): modalidad is ModalidadAplicable =>
+        modalidad !== undefined,
+    )
+}
+
+function validarModalidades(ids: Set<number>) {
+  const modalidades = obtenerModalidades(ids)
+  const modalidadesOriginales = obtenerModalidades(
+  new Set(props.marcados),
+)
+
+if (
+  modalidadesOriginales.length > 0 &&
+  modalidades.length === 0
+) {
+  return 'Debes conservar al menos una modalidad asignada.'
+}
+  if (modalidades.length > 2) {
+    return 'Solo puedes seleccionar hasta dos modalidades.'
+  }
+
+  if (
+    modalidades.includes('modalidad_10') &&
+    modalidades.includes('modalidad_40')
+  ) {
+    return 'Modalidad 10 y Modalidad 40 no pueden combinarse.'
+  }
+
+  return null
+}
+
 function alternar(id: number, marcado: boolean) {
   const nueva = new Set(seleccion.value)
-  if (marcado) nueva.add(id)
-  else nueva.delete(id)
+
+  if (marcado) {
+    nueva.add(id)
+  } else {
+    nueva.delete(id)
+  }
+
+  const mensaje = validarModalidades(nueva)
+
+  if (marcado && mensaje) {
+    error.value = mensaje
+    return
+  }
+
+  error.value = null
   seleccion.value = nueva
 }
 
+function cambiarObjetivo(id: number, event: Event) {
+  const input = event.target as HTMLInputElement
+
+  alternar(id, input.checked)
+
+  input.checked = seleccion.value.has(id)
+}
+
+async function asignarModalidades(
+  modalidades: ModalidadAplicable[],
+) {
+  if (modalidades.length === 0) return
+
+  const existente = await diagnostico.obtener()
+
+  if (!existente) {
+    await diagnostico.crear({})
+  }
+
+  await api.put(
+    `/gestion/modalidades/clientes/${props.cliente.id}/modalidades`,
+    { modalidades },
+  )
+}
+
 async function enviar(): Promise<boolean> {
-  error.value = null
+  if (guardando.value) return false
+
+  error.value = validarModalidades(seleccion.value)
+
+  if (error.value) return false
+
+  guardando.value = true
+
   try {
     const ids = [...seleccion.value].sort((a, b) => a - b)
-    const actualizado = await clientes.actualizar(props.cliente.id, { objetivo_cliente: objetivoCliente.value as Cliente['objetivo_cliente'] })
+
+    const modalidades = obtenerModalidades(seleccion.value)
+
+    const actualizado = await clientes.actualizar(
+      props.cliente.id,
+      {
+        objetivo_cliente:
+          objetivoCliente.value as Cliente['objetivo_cliente'],
+      },
+    )
+
     await objetivos.reemplazar(ids)
+
+    await asignarModalidades(modalidades)
+
     emit('cliente', actualizado)
     emit('objetivos', ids)
+
     return true
   }
   catch (e) {
     if (!(e instanceof ApiError)) throw e
-    // Sin conexión: useApi ya mostró el aviso.
-    if (e.status !== 0) error.value = 'No se pudo guardar. Inténtalo de nuevo.'
+
+    if (e.status !== 0) {
+  error.value =
+    e.message ||
+    'No se pudo completar el guardado.'
+}
+
     return false
   }
+  finally {
+    guardando.value = false
+  }
 }
+
 defineExpose({ enviar })
 </script>
 
@@ -82,7 +203,7 @@ defineExpose({ enviar })
             :name="`objetivo-${objetivo.id}`"
             :checked="seleccion.has(objetivo.id)"
             class="size-5 accent-profundo-500"
-            @change="alternar(objetivo.id, ($event.target as HTMLInputElement).checked)"
+            @change="cambiarObjetivo(objetivo.id, $event)"
           >
           <span class="text-neutral-800">{{ objetivo.nombre }}</span>
         </label>

@@ -1,5 +1,5 @@
 export type ModalidadId = 'm10' | 'm40' | 'm40r'
-export type EstadoModalidad = 'Prospecto' | 'Documentación' | 'En análisis' | 'Cotización' | 'Autorizado' | 'Concluido' | 'No procede' | 'No interesado'
+export type EstadoModalidad = 'Por iniciar' | 'En proceso cliente' | 'En proceso asesor' | 'En proceso Instituto' | 'Finalizado' | 'Bloqueado' | 'Cancelado' | 'Detenido'
 export type EstadoGeneral = 'PENDIENTE' | 'EN PROCESO' | 'FINALIZADO' | 'CANCELADO'
 export interface SeguimientoModalidad {
   estado: EstadoModalidad

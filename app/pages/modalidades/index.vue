@@ -35,6 +35,7 @@ async function consultar() {
   try {
     const data = await api.clientes({ page: pagina.value, limit: 20, q: busqueda.value.trim() || undefined,
       modalidad: pestana.value !== 'todas' && pestana.value !== 'mixto' ? pestana.value : undefined,
+      combinacion: pestana.value === 'mixto' ? 'mixto' : undefined,
       fecha_desde: desde.value || undefined, fecha_hasta: hasta.value || undefined,
       estatus_id: estatusId.value ? Number(estatusId.value) : undefined })
     if (actual === solicitud) respuesta.value = data
@@ -60,14 +61,14 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     <div class="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_auto_auto_auto] xl:items-end">
         <label class="block text-sm">Buscar cliente<input v-model="busqueda" type="search" placeholder="Buscar..." class="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
-        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in catalogos?.estatus ?? []" :key="item.id" :value="String(item.id)">{{ item.etiqueta }}</option></select></label>
+        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in catalogos?.estatus ?? []" :key="item.id" :value="String(item.id)">{{ item.nombre }}</option></select></label>
         <label class="block text-sm">Cita IMSS desde<input v-model="desde" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
         <label class="block text-sm">Cita IMSS hasta<input v-model="hasta" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
       </div>
       <div class="mt-2 flex justify-end gap-3 text-sm text-neutral-500"><span>Mostrando <strong class="text-profundo-500">{{ clientesModalidades.length }}</strong> de <strong class="text-profundo-500">{{ respuesta?.pagination.total ?? 0 }}</strong> clientes</span><UButton variant="link" color="neutral" @click="limpiar">Limpiar filtros</UButton></div>
       <p v-if="fechasInvalidas" role="alert" class="text-sm text-red-700">La fecha inicial debe ser anterior a la final.</p>
     </div>
-    <div class="flex gap-2 overflow-x-auto border-b-2 border-neutral-200" role="tablist" aria-label="Filtrar modalidades"><UButton v-for="tab in tabs" :key="tab.id" role="tab" :aria-selected="pestana === tab.id" variant="link" color="neutral" class="shrink-0 border-b-2" :disabled="tab.id === 'mixto'" :title="tab.id === 'mixto' ? 'El backend solo admite combinaciones específicas' : undefined" :class="pestana === tab.id ? 'border-acento-500 text-profundo-500' : 'border-transparent text-profundo-400'" @click="pestana = tab.id">{{ tab.nombre }}</UButton></div>
+    <div class="flex gap-2 overflow-x-auto border-b-2 border-neutral-200" role="tablist" aria-label="Filtrar modalidades"><UButton v-for="tab in tabs" :key="tab.id" role="tab" :aria-selected="pestana === tab.id" variant="link" color="neutral" class="shrink-0 border-b-2" :class="pestana === tab.id ? 'border-acento-500 text-profundo-500' : 'border-transparent text-profundo-400'" @click="pestana = tab.id">{{ tab.nombre }}</UButton></div>
     <p v-if="cargando" role="status" class="rounded-xl bg-white p-8 text-center">Cargando clientes…</p>
     <p v-else-if="error" role="alert" class="rounded-xl bg-white p-8 text-center text-red-700">{{ error }} <UButton variant="link" color="neutral" @click="consultar">Reintentar</UButton></p>
     <p v-else class="text-sm">{{ respuesta?.pagination.total ?? 0 }} clientes encontrados</p>
@@ -185,7 +186,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     </UButton>
 
     <UButton
-      :to="`/modalidades/${cliente.id}?tab=archivos`"
+      :to="`/clientes/${cliente.id}/archivos`"
       icon="i-lucide-folder-open"
       variant="outline"
       color="neutral"
