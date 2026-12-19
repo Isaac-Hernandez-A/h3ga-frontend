@@ -31,7 +31,7 @@ const tabs = [
 const subTabs = [
   { label: "Solicitud de Pensión", value: "solicitud" },
   { label: "Negativa de Pensión", value: "negativa" },
-  { label: "Juicio Final", value: "juicio" },
+  { label: "Juicio/Juridicción", value: "juicio" },
   { label: "Cobranza Final", value: "cobranza" },
 ];
 
@@ -140,11 +140,6 @@ async function cargar() {
     const respuesta = await api.cobranzaFinal(id);
     const datosAdaptados = adaptarCobranza(respuesta);
 
-    // Diagnóstico temporal de la integración financiera.
-    console.debug("[F14] Contratos recibidos:", respuesta.contratos?.length);
-    console.debug("[F14] Pagos recibidos:", respuesta.pagos?.length);
-    console.debug("[F14] Contratos adaptados:", datosAdaptados.contratos.length);
-    console.debug("[F14] Pagos adaptados:", datosAdaptados.pagos.length);
 
     if (actual.value) {
       datosAdaptados.identificacion_cobranza_final.nombre_cliente =
@@ -292,7 +287,7 @@ const fasesPreparacionHabilitadas = computed(() => {
               </p>
             </div>
           </div>
-          <UTabs v-model="resolucion" :items="subTabs" class="w-full" />
+          <UTabs v-model="resolucion" :items="subTabs" class="w-full" :ui="{ indicator: 'border-profundo-400 bg-white border-2', trigger: 'data-[state=active]:text-profundo-600' }" />
           <PensionFinalFasePanel
             v-if="
               faseResolucion &&
@@ -344,7 +339,7 @@ const fasesPreparacionHabilitadas = computed(() => {
               <UIcon
                 :name="item.clasificacion === 'vencido' ? 'i-lucide-triangle-alert' : 'i-lucide-calendar-clock'"
                 class="size-4"
-                :class="item.clasificacion === 'vencido' ? 'text-red-600' : 'text-amber-600'"
+                :class="item.clasificacion === 'vencido' ? 'text-red-600' : item.clasificacion === 'hoy' ? 'text-amber-600' : 'text-marca-600'"
               /><span>{{ item.titulo }}</span
               ><UBadge
                 :color="item.clasificacion === 'vencido' ? 'error' : 'warning'"

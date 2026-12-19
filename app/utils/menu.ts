@@ -29,7 +29,7 @@ const ENTRADAS: EntradaMenu[] = [
   { etiqueta: 'Centro de avisos', ruta: '/avisos', icono: 'i-lucide-bell', seccion: 'General' },
   { etiqueta: 'Reportes', ruta: '/reportes', icono: 'i-lucide-file-chart-pie', seccion: 'General' },
   { etiqueta: 'Usuarios y roles', ruta: '/usuarios', icono: 'i-lucide-user-cog', seccion: 'General' },
-  { etiqueta: 'Pensión final', ruta: '/pension-final', icono: 'i-lucide-flag', seccion: 'Estrategias y servicios', disponible: false }, // Pendiente: backend propio (hoy usa datos de prueba)
+  { etiqueta: 'Pensión final', ruta: '/pension-final', icono: 'i-lucide-flag', seccion: 'Estrategias y servicios' }, // Pendiente: backend propio (hoy usa datos de prueba)
   { etiqueta: 'Modalidades', ruta: '/modalidades', icono: 'i-lucide-briefcase-business', seccion: 'Estrategias y servicios' },
   { etiqueta: 'Servicios complementarios', ruta: '/servicios-complementarios', icono: 'i-lucide-puzzle', seccion: 'Estrategias y servicios' },
   { etiqueta: 'Diagnósticos', ruta: '/diagnosticos', icono: 'i-lucide-clipboard-pen-line', seccion: 'Diagnósticos y trámites' },
