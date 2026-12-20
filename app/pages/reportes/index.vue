@@ -2,7 +2,7 @@
 import type { FilaCartera, PeriodoReporte, ReporteOperativo } from '~/types/reporte'
 import { ApiError } from '~/utils/api-error'
 import { formatearFechaCorta, hoyISO } from '~/utils/fechas'
-import { colorEstatus, mensajeErrorReporte, porcentaje, porcentajeDe, textoSobreEstatus, totalesPorEstatus, tramos } from '~/utils/reportes'
+import { bloqueModalidades, celdaMatriz, colorEstatus, mensajeErrorReporte, porcentaje, porcentajeDe, textoSobreEstatus, totalColumna, totalesPorEstatus, totalConSeguimiento, totalMatriz, tramos } from '~/utils/reportes'
 
 definePageMeta({ titulo: 'Reportes' })
 
@@ -72,6 +72,10 @@ const catalogoEstatus = computed(() => reporte.value?.cartera.estatus ?? [])
 const leyendaCartera = computed(() => totalesPorEstatus(etapas.value, catalogoEstatus.value))
 // Texto equivalente de una barra para lectores de pantalla ("2 Por iniciar, 1 Finalizado").
 const descripcionEtapa = (e: FilaCartera) => tramos(e, catalogoEstatus.value).map(t => `${t.valor} ${t.nombre}`).join(', ')
+// «Modalidades y finalización» (etapas 5 a 15): null si el backend aún no manda la clave, y entonces no se muestra la sección.
+const modalidades = computed(() => bloqueModalidades(reporte.value))
+const matrizModalidades = computed(() => modalidades.value?.matriz.etapas ?? [])
+const sinRegistrosModalidades = computed(() => totalConSeguimiento(matrizModalidades.value) === 0)
 const maximoMotivo = computed(() => Math.max(1, ...(reporte.value?.rechazo.motivos ?? []).map(m => m.total)))
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
@@ -637,6 +641,334 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
             </table>
           </div>
         </article>
+
+        <!-- Modalidades y finalización (etapas 5 a 15): bloque aparte de la cartera F0 a F4 -->
+        <section
+          v-if="modalidades"
+          data-seccion="modalidades-finalizacion"
+          class="space-y-5"
+        >
+          <div>
+            <h3 class="font-display text-2xl font-semibold text-profundo-900">
+              Modalidades y finalización
+            </h3>
+            <p class="text-sm text-neutral-600">
+              Etapas 5 a 15: estrategia de modalidades, proceso final y finalización. Las etapas de modalidad solo cuentan para el cliente que tiene esa modalidad.
+            </p>
+          </div>
+
+          <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <article
+              data-tarjeta="mf-finalizadas"
+              :class="claseTarjeta"
+            >
+              <span class="flex size-14 items-center justify-center rounded-full bg-green-100"><UIcon
+                name="i-lucide-check"
+                class="size-6 text-green-700"
+              /></span>
+              <div>
+                <p
+                  data-valor
+                  class="font-display text-4xl font-semibold text-profundo-900"
+                >
+                  {{ modalidades.finalizados.total }}
+                </p>
+                <p class="text-sm text-neutral-600">
+                  Etapas 5 a 15 finalizadas en el periodo
+                </p>
+              </div>
+            </article>
+            <article
+              data-tarjeta="mf-vencidas"
+              :class="claseTarjeta"
+            >
+              <span class="flex size-14 items-center justify-center rounded-full bg-red-100"><UIcon
+                name="i-lucide-alarm-clock-off"
+                class="size-6 text-red-700"
+              /></span>
+              <div>
+                <p
+                  data-valor
+                  class="font-display text-4xl font-semibold text-profundo-900"
+                >
+                  {{ modalidades.vencimientos.vencidos }}
+                </p>
+                <p class="text-sm text-neutral-600">
+                  Compromisos vencidos
+                </p>
+              </div>
+            </article>
+            <article
+              data-tarjeta="mf-por-vencer"
+              :class="claseTarjeta"
+            >
+              <span class="flex size-14 items-center justify-center rounded-full bg-amber-100"><UIcon
+                name="i-lucide-clock"
+                class="size-6 text-amber-700"
+              /></span>
+              <div>
+                <p
+                  data-valor
+                  class="font-display text-4xl font-semibold text-profundo-900"
+                >
+                  {{ modalidades.vencimientos.por_vencer }}
+                </p>
+                <p class="text-sm text-neutral-600">
+                  Compromisos por vencer
+                </p>
+              </div>
+            </article>
+            <article
+              data-tarjeta="mf-clientes-finalizados"
+              :class="claseTarjeta"
+            >
+              <span class="flex size-14 items-center justify-center rounded-full bg-marca-100"><UIcon
+                name="i-lucide-flag"
+                class="size-6 text-marca-700"
+              /></span>
+              <div>
+                <p
+                  data-valor
+                  class="font-display text-4xl font-semibold text-profundo-900"
+                >
+                  {{ modalidades.clientes_finalizados.total }}
+                </p>
+                <p class="text-sm text-neutral-600">
+                  Clientes con la etapa 15 en Finalizado
+                </p>
+                <p
+                  data-en-periodo
+                  class="text-xs text-neutral-500"
+                >
+                  {{ modalidades.clientes_finalizados.en_periodo }} en el periodo
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <article
+            data-seccion="mf-matriz"
+            :class="claseSeccion"
+          >
+            <h4 class="font-display text-lg font-semibold text-profundo-700">
+              Etapas por estatus
+            </h4>
+            <p class="mb-3 text-sm text-neutral-600">
+              Cuántas etapas están en cada estatus, de la 5 a la 15
+            </p>
+            <p
+              v-if="sinRegistrosModalidades"
+              data-sin-registros
+              :class="claseVacio"
+            >
+              Sin registros
+            </p>
+            <div
+              v-else
+              class="overflow-x-auto"
+            >
+              <table class="w-full min-w-[44rem] text-left text-sm">
+                <thead :class="claseCabecera">
+                  <tr>
+                    <th class="px-3 py-2 font-medium">
+                      Etapa
+                    </th>
+                    <th
+                      v-for="e in modalidades.matriz.estatus"
+                      :key="e"
+                      class="px-2 py-2 text-center text-xs font-medium"
+                    >
+                      <span class="flex flex-col items-center gap-1">
+                        <span
+                          aria-hidden="true"
+                          class="size-3 rounded-sm"
+                          :style="{ backgroundColor: colorEstatus(e) }"
+                        />
+                        {{ e }}
+                      </span>
+                    </th>
+                    <th class="px-3 py-2 text-center font-medium">
+                      Total
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-neutral-100">
+                  <tr
+                    v-for="f in matrizModalidades"
+                    :key="f.numero_paso"
+                    data-mf-fila
+                  >
+                    <th
+                      scope="row"
+                      class="px-3 py-2.5 font-normal text-neutral-700"
+                    >
+                      {{ f.numero_paso }} {{ f.nombre }}
+                    </th>
+                    <td
+                      v-for="e in modalidades.matriz.estatus"
+                      :key="e"
+                      data-mf-celda
+                      class="px-2 py-2.5 text-center"
+                      :class="celdaMatriz(f, e) === 0 ? 'text-neutral-300' : 'font-semibold text-neutral-900'"
+                    >
+                      {{ celdaMatriz(f, e) }}
+                    </td>
+                    <td
+                      data-mf-total
+                      class="px-3 py-2.5 text-center font-semibold text-neutral-900"
+                    >
+                      {{ f.total }}
+                    </td>
+                  </tr>
+                </tbody>
+                <tfoot class="border-t border-neutral-200">
+                  <tr>
+                    <th
+                      scope="row"
+                      class="px-3 py-2.5 font-medium text-neutral-700"
+                    >
+                      Todas las etapas
+                    </th>
+                    <td
+                      v-for="e in modalidades.matriz.estatus"
+                      :key="e"
+                      class="px-2 py-2.5 text-center font-semibold text-neutral-900"
+                    >
+                      {{ totalColumna(matrizModalidades, e) }}
+                    </td>
+                    <td class="px-3 py-2.5 text-center font-semibold text-neutral-900">
+                      {{ totalMatriz(matrizModalidades) }}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </article>
+
+          <div class="grid gap-5 xl:grid-cols-2">
+            <article
+              data-seccion="mf-finalizados"
+              :class="claseSeccion"
+            >
+              <h4 class="font-display text-lg font-semibold text-profundo-700">
+                Etapas finalizadas
+              </h4>
+              <p class="mb-3 text-sm text-neutral-600">
+                Las más recientes del periodo ({{ modalidades.finalizados.total }} en total)
+              </p>
+              <p
+                v-if="modalidades.finalizados.lista.length === 0"
+                data-sin-registros
+                :class="claseVacio"
+              >
+                Sin registros
+              </p>
+              <div
+                v-else
+                class="overflow-x-auto"
+              >
+                <table :class="claseTabla">
+                  <thead :class="claseCabecera">
+                    <tr>
+                      <th class="px-3 py-2 font-medium">
+                        Cliente
+                      </th>
+                      <th class="px-3 py-2 font-medium">
+                        Etapa
+                      </th>
+                      <th class="px-3 py-2 font-medium">
+                        Fecha
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-neutral-100">
+                    <tr
+                      v-for="(f, i) in modalidades.finalizados.lista"
+                      :key="`${f.cliente}-${f.numero_paso}-${i}`"
+                      data-mf-finalizado-fila
+                    >
+                      <td class="px-3 py-2.5">
+                        {{ f.cliente }}
+                      </td>
+                      <td class="px-3 py-2.5">
+                        {{ f.numero_paso }} {{ f.etapa }}
+                      </td>
+                      <td class="px-3 py-2.5">
+                        {{ dia(f.fecha_completada) }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article
+              data-seccion="mf-vencimientos"
+              :class="claseSeccion"
+            >
+              <h4 class="font-display text-lg font-semibold text-profundo-700">
+                Vencidos y por vencer
+              </h4>
+              <p class="mb-3 text-sm text-neutral-600">
+                Compromisos de etapas sin finalizar; no dependen del periodo
+              </p>
+              <p
+                v-if="modalidades.vencimientos.lista.length === 0"
+                data-sin-registros
+                :class="claseVacio"
+              >
+                Sin registros
+              </p>
+              <div
+                v-else
+                class="overflow-x-auto"
+              >
+                <table :class="claseTabla">
+                  <thead :class="claseCabecera">
+                    <tr>
+                      <th class="px-3 py-2 font-medium">
+                        Cliente
+                      </th>
+                      <th class="px-3 py-2 font-medium">
+                        Etapa
+                      </th>
+                      <th class="px-3 py-2 font-medium">
+                        Compromiso
+                      </th>
+                      <th class="px-3 py-2 text-center font-medium">
+                        Situación
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-neutral-100">
+                    <tr
+                      v-for="(v, i) in modalidades.vencimientos.lista"
+                      :key="`${v.cliente}-${v.numero_paso}-${i}`"
+                      data-mf-vencimiento-fila
+                    >
+                      <td class="px-3 py-2.5">
+                        {{ v.cliente }}
+                      </td>
+                      <td class="px-3 py-2.5">
+                        {{ v.numero_paso }} {{ v.etapa }}
+                      </td>
+                      <td class="px-3 py-2.5">
+                        {{ dia(v.fecha_compromiso) }}
+                      </td>
+                      <td class="px-3 py-2.5 text-center">
+                        <span
+                          data-situacion
+                          class="inline-block rounded border px-2 py-0.5 text-xs"
+                          :class="v.situacion === 'vencido' ? 'border-red-500 text-red-600' : 'border-amber-500 text-amber-700'"
+                        >{{ v.situacion === 'vencido' ? 'Vencido' : 'Por vencer' }}</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </section>
 
         <!-- Avance por asesor (solo Supervisor) -->
         <article

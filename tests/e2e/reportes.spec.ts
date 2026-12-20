@@ -26,7 +26,23 @@ const reporte = (periodo: string) => ({
   ],
 })
 
-async function simular(page: Page, opciones: { estado?: number, llamadas: string[] }) {
+// Bloque «Modalidades y finalización» (etapas 5 a 15). Datos ficticios.
+const PASOS_MF: [number, string][] = [[5, 'Estrategia Modalidad 10'], [6, 'Estrategia Modalidad 40'], [7, 'Modalidad 40 retroactiva'], [8, 'IMSS-ISSSTE/doble pensión'], [9, 'Unificación AFORE/cuentas'], [10, 'SAR 92'], [11, 'Solicitud de pensión'], [12, 'Negativa de pensión/recuperación de recursos'], [13, 'Juicio/Jurisdicción'], [14, 'Cobranza Final'], [15, 'Finalización']]
+const filaMf = (paso: number, nombre: string, cuenta: Record<string, number>) => ({ numero_paso: paso, nombre, total: Object.values(cuenta).reduce((a, b) => a + b, 0), por_estatus: Object.fromEntries(ESTATUS.map(e => [e, cuenta[e] ?? 0])) })
+const modalidadesConDatos = {
+  matriz: { estatus: ESTATUS, etapas: PASOS_MF.map(([p, n]) => filaMf(p, n, p === 5 ? { 'Por iniciar': 2 } : p === 15 ? { Finalizado: 1 } : {})) },
+  finalizados: { total: 1, lista: [{ numero_paso: 15, etapa: 'Finalización', cliente: 'Cliente Ficticio', fecha_completada: '2026-12-02' }] },
+  vencimientos: { vencidos: 1, por_vencer: 0, lista: [{ numero_paso: 11, etapa: 'Solicitud de pensión', cliente: 'Cliente Ficticio', fecha_compromiso: '2026-12-01', situacion: 'vencido' }] },
+  clientes_finalizados: { total: 1, en_periodo: 1 },
+}
+const modalidadesVacias = {
+  matriz: { estatus: ESTATUS, etapas: PASOS_MF.map(([p, n]) => filaMf(p, n, {})) },
+  finalizados: { total: 0, lista: [] },
+  vencimientos: { vencidos: 0, por_vencer: 0, lista: [] },
+  clientes_finalizados: { total: 0, en_periodo: 0 },
+}
+
+async function simular(page: Page, opciones: { estado?: number, llamadas: string[], modalidades?: unknown }) {
   await page.route('**/api/**', async (route: Route) => {
     const peticion = route.request()
     const url = new URL(peticion.url())
@@ -37,7 +53,7 @@ async function simular(page: Page, opciones: { estado?: number, llamadas: string
     if (ruta === '/ruta/auth/login') return json({ access_token: 'token.de.prueba', expires_in: 28800, usuario: { id: '33333333-3333-4333-8333-333333333333', nombre: 'Sara Supervisora', rol: 'supervisor' } })
     if (ruta === '/ruta/reportes' || ruta === '/ruta/reportes/pdf') {
       if (opciones.estado) return json({ message: 'error' }, opciones.estado)
-      if (ruta === '/ruta/reportes') return json(reporte(url.searchParams.get('periodo') ?? 'semanal'))
+      if (ruta === '/ruta/reportes') return json({ ...reporte(url.searchParams.get('periodo') ?? 'semanal'), ...(opciones.modalidades === undefined ? {} : { modalidades_finalizacion: opciones.modalidades }) })
       return route.fulfill({ status: 200, headers: ENCABEZADOS, contentType: 'application/pdf', body: '%PDF-1.4' })
     }
     if (ruta === '/avisos' || ruta === '/agenda') return json([])
@@ -90,5 +106,44 @@ test.describe('Tanda 3b: reportes (backend simulado)', () => {
     await simular(page, { estado: 400, llamadas: [] })
     await entrar(page)
     await expect(page.locator('[data-error-reporte]')).toContainText('El periodo o la fecha no son válidos')
+  })
+  test('sin la clave modalidades_finalizacion (backend anterior) la página funciona y no muestra la sección', async ({ page }) => {
+    await simular(page, { llamadas: [] })
+    await entrar(page)
+    await expect(page.locator('[data-seccion="rechazo"] [data-tasa]')).toHaveText('133.3%')
+    await expect(page.locator('[data-seccion="modalidades-finalizacion"]')).toHaveCount(0)
+  })
+
+  test('con la clave muestra la matriz de 11 pasos, las tarjetas y las listas', async ({ page }) => {
+    await simular(page, { llamadas: [], modalidades: modalidadesConDatos })
+    await entrar(page)
+    const bloque = page.locator('[data-seccion="modalidades-finalizacion"]')
+    await expect(bloque).toContainText('Modalidades y finalización')
+    await expect(bloque.locator('[data-seccion="mf-matriz"] [data-mf-fila]')).toHaveCount(11)
+    await expect(bloque.locator('[data-tarjeta="mf-vencidas"] [data-valor]')).toHaveText('1')
+    await expect(bloque.locator('[data-tarjeta="mf-clientes-finalizados"] [data-valor]')).toHaveText('1')
+    await expect(bloque.locator('[data-seccion="mf-finalizados"]')).toContainText('15 Finalización')
+    await expect(bloque.locator('[data-seccion="mf-vencimientos"]')).toContainText('Solicitud de pensión')
+    // la cartera F0 a F4 sigue aparte, con sus 5 filas
+    await expect(page.locator('[data-seccion="cartera"] [data-etapa-fila]')).toHaveCount(5)
+  })
+
+  test('con la clave pero sin registros muestra "Sin registros"', async ({ page }) => {
+    await simular(page, { llamadas: [], modalidades: modalidadesVacias })
+    await entrar(page)
+    const bloque = page.locator('[data-seccion="modalidades-finalizacion"]')
+    await expect(bloque.locator('[data-sin-registros]')).toHaveCount(3)
+    await expect(bloque.locator('[data-sin-registros]').first()).toHaveText('Sin registros')
+  })
+
+  test('el PDF se sigue descargando cuando llega la sección nueva', async ({ page }) => {
+    const llamadas: string[] = []
+    await simular(page, { llamadas, modalidades: modalidadesConDatos })
+    await entrar(page)
+    await expect(page.locator('[data-seccion="modalidades-finalizacion"]')).toBeVisible()
+    const descarga = page.waitForEvent('download')
+    await page.locator('[data-accion="exportar-pdf"]').click()
+    expect((await descarga).suggestedFilename()).toMatch(/^Reporte-operativo-semanal-.*\.pdf$/)
+    expect(llamadas.some(l => l.startsWith('GET /ruta/reportes/pdf?'))).toBe(true)
   })
 })

@@ -1,4 +1,4 @@
-import type { FilaCartera } from '~/types/reporte'
+import type { FilaCartera, ModalidadesFinalizacion } from '~/types/reporte'
 
 // Color de cada estatus en las gráficas del reporte (los nombres vienen de `cartera.estatus`).
 export const COLOR_ESTATUS: Record<string, string> = {
@@ -28,6 +28,32 @@ export function totalesPorEstatus(etapas: FilaCartera[], estatus: string[]) {
     .map(nombre => ({ nombre, valor: etapas.reduce((a, e) => a + (e.por_estatus[nombre] ?? 0), 0), color: colorEstatus(nombre) }))
     .filter(t => t.valor > 0)
 }
+
+// Bloque «Modalidades y finalización»: devuelve el bloque solo si trae una matriz usable. Un backend anterior no manda la
+// clave (o la manda incompleta) y entonces la página no muestra la sección.
+export function bloqueModalidades(reporte: { modalidades_finalizacion?: ModalidadesFinalizacion | null } | null | undefined): ModalidadesFinalizacion | null {
+  const bloque = reporte?.modalidades_finalizacion
+  if (!bloque || !Array.isArray(bloque.matriz?.etapas) || !Array.isArray(bloque.matriz?.estatus)) return null
+  return {
+    ...bloque,
+    finalizados: bloque.finalizados ?? { total: 0, lista: [] },
+    vencimientos: bloque.vencimientos ?? { vencidos: 0, por_vencer: 0, lista: [] },
+    clientes_finalizados: bloque.clientes_finalizados ?? { total: 0, en_periodo: 0 },
+  }
+}
+
+// Clientes con la etapa en ese estatus (0 si el estatus no viene en la fila).
+export const celdaMatriz = (fila: FilaCartera, estatus: string) => fila.por_estatus[estatus] ?? 0
+
+// Total de una columna de la matriz (un estatus en todos los pasos).
+export const totalColumna = (filas: FilaCartera[], estatus: string) => filas.reduce((a, f) => a + celdaMatriz(f, estatus), 0)
+
+// Total de etapas de toda la matriz.
+export const totalMatriz = (filas: FilaCartera[]) => filas.reduce((a, f) => a + f.total, 0)
+
+// Etapas con seguimiento real: todas menos las que están en «No aplica» (una modalidad ya retirada, por ejemplo). Si es 0 la
+// matriz se muestra como "Sin registros".
+export const totalConSeguimiento = (filas: FilaCartera[]) => filas.reduce((a, f) => a + f.total - celdaMatriz(f, 'No aplica'), 0)
 
 // 0.25 -> "25%"
 export const porcentaje = (fraccion: number) => `${Math.round(fraccion * 1000) / 10}%`
