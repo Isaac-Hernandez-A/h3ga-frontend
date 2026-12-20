@@ -549,7 +549,6 @@ function icono(id: FaseId) {
         v-model="paso"
         :items="pasosSeguimiento"
         :disabled="cargandoEstatus || guardando"
-        :linear="false"
         color="warning"
         size="lg"
         class="w-full min-w-[600px]"

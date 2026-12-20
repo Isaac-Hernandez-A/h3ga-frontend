@@ -221,7 +221,7 @@ const fasesPreparacionHabilitadas = computed(() => {
         <h2 class="mt-2 font-display text-2xl font-semibold">Detalles</h2>
       </div>
       <UButton
-        to="#expediente-final"
+         :to="`/clientes/${actual.id}`"
         icon="i-lucide-folder"
         color="neutral"
         variant="outline"
