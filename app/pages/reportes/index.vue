@@ -2,7 +2,7 @@
 import type { FilaCartera, PeriodoReporte, ReporteOperativo } from '~/types/reporte'
 import { ApiError } from '~/utils/api-error'
 import { formatearFechaCorta, hoyISO } from '~/utils/fechas'
-import { bloqueModalidades, celdaMatriz, colorEstatus, mensajeErrorReporte, porcentaje, porcentajeDe, textoSobreEstatus, totalColumna, totalesPorEstatus, totalConSeguimiento, totalMatriz, tramos } from '~/utils/reportes'
+import { bloqueModalidades, celdaMatriz, colorEstatus, mensajeErrorReporte, porcentaje, porcentajeDe, textoSobreEstatus, totalColumna, totalesPorEstatus, totalConSeguimiento, textoMostrando, totalMatriz, tramos } from '~/utils/reportes'
 
 definePageMeta({ titulo: 'Reportes' })
 
@@ -77,6 +77,8 @@ const modalidades = computed(() => bloqueModalidades(reporte.value))
 const matrizModalidades = computed(() => modalidades.value?.matriz.etapas ?? [])
 const sinRegistrosModalidades = computed(() => totalConSeguimiento(matrizModalidades.value) === 0)
 const maximoMotivo = computed(() => Math.max(1, ...(reporte.value?.rechazo.motivos ?? []).map(m => m.total)))
+// El encabezado solo menciona las etapas 5 a 15 cuando el backend manda el bloque de modalidades y finalización.
+const descripcion = computed(() => `Qué se finalizó, qué está por vencer, por qué se bloquea y cuántos clientes nuevos entraron. La cartera y los indicadores generales cubren las etapas 0 a 4 (F0 a F4)${modalidades.value ? '; «Modalidades y finalización» cubre las etapas 5 a 15' : ''}.`)
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 const claseTarjeta = 'flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm'
@@ -93,8 +95,11 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
         <h2 class="font-display text-3xl font-semibold text-profundo-900">
           Reporte operativo
         </h2>
-        <p class="text-neutral-700">
-          Avance de la cartera en las etapas 0 a 4: qué se finalizó, qué está por vencer, por qué se bloquea y cuántos clientes nuevos entraron.
+        <p
+          data-descripcion
+          class="text-neutral-700"
+        >
+          {{ descripcion }}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
@@ -372,6 +377,13 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
               Las más recientes del periodo ({{ reporte.finalizados.total }} en total)
             </p>
             <p
+              v-if="textoMostrando(reporte.finalizados.lista.length, reporte.finalizados.total)"
+              data-mostrando
+              class="-mt-2 mb-3 text-xs font-medium text-neutral-600"
+            >
+              {{ textoMostrando(reporte.finalizados.lista.length, reporte.finalizados.total) }}
+            </p>
+            <p
               v-if="reporte.finalizados.lista.length === 0"
               :class="claseVacio"
             >
@@ -425,6 +437,13 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
             </h3>
             <p class="mb-3 text-sm text-neutral-600">
               Compromisos de etapas sin finalizar: los más atrasados y los más próximos
+            </p>
+            <p
+              v-if="textoMostrando(reporte.vencimientos.lista.length, reporte.vencimientos.vencidos + reporte.vencimientos.por_vencer)"
+              data-mostrando
+              class="-mt-2 mb-3 text-xs font-medium text-neutral-600"
+            >
+              {{ textoMostrando(reporte.vencimientos.lista.length, reporte.vencimientos.vencidos + reporte.vencimientos.por_vencer) }}
             </p>
             <p
               v-if="reporte.vencimientos.lista.length === 0"
@@ -676,6 +695,12 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
                 <p class="text-sm text-neutral-600">
                   Etapas 5 a 15 finalizadas en el periodo
                 </p>
+                <p
+                  data-nota-periodo
+                  class="text-xs text-neutral-500"
+                >
+                  Depende del periodo
+                </p>
               </div>
             </article>
             <article
@@ -695,6 +720,12 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
                 </p>
                 <p class="text-sm text-neutral-600">
                   Compromisos vencidos
+                </p>
+                <p
+                  data-nota-periodo
+                  class="text-xs text-neutral-500"
+                >
+                  No depende del periodo
                 </p>
               </div>
             </article>
@@ -716,6 +747,12 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
                 <p class="text-sm text-neutral-600">
                   Compromisos por vencer
                 </p>
+                <p
+                  data-nota-periodo
+                  class="text-xs text-neutral-500"
+                >
+                  No depende del periodo
+                </p>
               </div>
             </article>
             <article
@@ -735,6 +772,12 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
                 </p>
                 <p class="text-sm text-neutral-600">
                   Clientes con la etapa 15 en Finalizado
+                </p>
+                <p
+                  data-nota-periodo
+                  class="text-xs text-neutral-500"
+                >
+                  Total, sin importar el periodo
                 </p>
                 <p
                   data-en-periodo
@@ -854,7 +897,14 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
                 Etapas finalizadas
               </h4>
               <p class="mb-3 text-sm text-neutral-600">
-                Las más recientes del periodo ({{ modalidades.finalizados.total }} en total)
+                Etapas 5 a 15 finalizadas dentro del periodo ({{ modalidades.finalizados.total }} en total). Depende del periodo.
+              </p>
+              <p
+                v-if="textoMostrando(modalidades.finalizados.lista.length, modalidades.finalizados.total)"
+                data-mostrando
+                class="-mt-2 mb-3 text-xs font-medium text-neutral-600"
+            >
+                {{ textoMostrando(modalidades.finalizados.lista.length, modalidades.finalizados.total) }}
               </p>
               <p
                 v-if="modalidades.finalizados.lista.length === 0"
@@ -910,7 +960,14 @@ const claseVacio = 'rounded-xl border border-dashed border-neutral-300 py-6 text
                 Vencidos y por vencer
               </h4>
               <p class="mb-3 text-sm text-neutral-600">
-                Compromisos de etapas sin finalizar; no dependen del periodo
+                Compromisos de etapas sin finalizar, con la fecha de hoy. No dependen del periodo.
+              </p>
+              <p
+                v-if="textoMostrando(modalidades.vencimientos.lista.length, modalidades.vencimientos.vencidos + modalidades.vencimientos.por_vencer)"
+                data-mostrando
+                class="-mt-2 mb-3 text-xs font-medium text-neutral-600"
+            >
+                {{ textoMostrando(modalidades.vencimientos.lista.length, modalidades.vencimientos.vencidos + modalidades.vencimientos.por_vencer) }}
               </p>
               <p
                 v-if="modalidades.vencimientos.lista.length === 0"

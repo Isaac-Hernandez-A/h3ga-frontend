@@ -55,6 +55,9 @@ export const totalMatriz = (filas: FilaCartera[]) => filas.reduce((a, f) => a + 
 // matriz se muestra como "Sin registros".
 export const totalConSeguimiento = (filas: FilaCartera[]) => filas.reduce((a, f) => a + f.total - celdaMatriz(f, 'No aplica'), 0)
 
+// El backend manda máximo 10 filas por lista; si el total es mayor se avisa ("Se muestran 10 de 27"). null si la lista está completa.
+export const textoMostrando = (mostradas: number, total: number) => (total > mostradas ? `Se muestran ${mostradas} de ${total}` : null)
+
 // 0.25 -> "25%"
 export const porcentaje = (fraccion: number) => `${Math.round(fraccion * 1000) / 10}%`
 // 44.5 -> "44.5%", 20 -> "20%"

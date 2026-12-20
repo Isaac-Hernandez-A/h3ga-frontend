@@ -475,6 +475,55 @@ describe('Reportes', () => {
       expect(wrapper.find('[data-seccion="mf-matriz"] [data-sin-registros]').text()).toBe('Sin registros')
     })
 
+    it('si el total supera la lista (máximo 10 del backend) avisa "Se muestran N de total" y las tarjetas usan el total, no la lista', async () => {
+      const lista = (n: number, paso: number, nombre: string) => Array.from({ length: n }, (_, i) => ({ numero_paso: paso, etapa: nombre, cliente: `Cliente Ficticio ${i}`, fecha_completada: '2026-11-12' }))
+      const venc = Array.from({ length: 10 }, (_, i) => ({ numero_paso: 11, etapa: 'Solicitud de pensión', cliente: `Cliente Ficticio ${i}`, fecha_compromiso: '2026-11-09', situacion: 'vencido' }))
+      const bloque = { ...MODALIDADES_FINALIZACION, finalizados: { total: 27, lista: lista(10, 15, 'Finalización') }, vencimientos: { vencidos: 12, por_vencer: 3, lista: venc } }
+      const { wrapper } = await abrir('asesor', con(bloque))
+      expect(wrapper.find('[data-seccion="mf-finalizados"] [data-mostrando]').text()).toBe('Se muestran 10 de 27')
+      expect(wrapper.find('[data-seccion="mf-vencimientos"] [data-mostrando]').text()).toBe('Se muestran 10 de 15')
+      expect(valor(wrapper, 'mf-finalizadas')).toBe('27')
+      expect(valor(wrapper, 'mf-vencidas')).toBe('12')
+      expect(valor(wrapper, 'mf-por-vencer')).toBe('3')
+    })
+
+    it('si la lista está completa no muestra el aviso "Se muestran"', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      expect(wrapper.find('[data-seccion="mf-finalizados"] [data-mostrando]').exists()).toBe(false)
+      expect(wrapper.find('[data-seccion="mf-vencimientos"] [data-mostrando]').exists()).toBe(false)
+      expect(wrapper.find('[data-seccion="mf-finalizados"]').text()).not.toMatch(/Se muestran/)
+    })
+
+    it('las listas de las etapas 0 a 4 también avisan cuando el total supera la lista', async () => {
+      const reporte = { ...REPORTE, finalizados: { total: 14, lista: REPORTE.finalizados.lista } }
+      const { wrapper } = await abrir('asesor', reporte)
+      expect(wrapper.find('[data-seccion="finalizados"] [data-mostrando]').text()).toBe('Se muestran 3 de 14')
+      // en el fixture hay 3 compromisos (1 vencido + 2 por vencer) y la lista trae 2
+      expect(wrapper.find('[data-seccion="vencimientos"] [data-mostrando]').text()).toBe('Se muestran 2 de 3')
+    })
+
+    it('aclara qué indicadores dependen del periodo y cuáles no', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      const nota = (k: string) => wrapper.find(`[data-tarjeta="${k}"] [data-nota-periodo]`).text()
+      expect(nota('mf-finalizadas')).toBe('Depende del periodo')
+      expect(nota('mf-vencidas')).toBe('No depende del periodo')
+      expect(nota('mf-por-vencer')).toBe('No depende del periodo')
+      expect(nota('mf-clientes-finalizados')).toBe('Total, sin importar el periodo')
+      expect(wrapper.find('[data-tarjeta="mf-clientes-finalizados"] [data-en-periodo]').text()).toContain('en el periodo')
+      expect(wrapper.find('[data-seccion="mf-vencimientos"]').text()).toMatch(/No dependen del periodo/)
+      expect(wrapper.find('[data-seccion="mf-finalizados"]').text()).toMatch(/Depende del periodo/)
+    })
+
+    it('el encabezado menciona las etapas 5 a 15 solo cuando llega el bloque nuevo', async () => {
+      const sin = await abrir()
+      expect(sin.wrapper.find('[data-descripcion]').text()).toMatch(/etapas 0 a 4/)
+      expect(sin.wrapper.find('[data-descripcion]').text()).not.toMatch(/5 a 15/)
+      const con2 = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      const texto = con2.wrapper.find('[data-descripcion]').text()
+      expect(texto).toMatch(/etapas 0 a 4/)
+      expect(texto).toMatch(/etapas 5 a 15/)
+    })
+
     it('el supervisor la ve junto al avance por asesor', async () => {
       const { wrapper } = await abrir('supervisor', { ...con(MODALIDADES_FINALIZACION), alcance: 'supervisor', por_asesor: POR_ASESOR })
       expect(seccion(wrapper).exists()).toBe(true)

@@ -146,4 +146,23 @@ test.describe('Tanda 3b: reportes (backend simulado)', () => {
     expect((await descarga).suggestedFilename()).toMatch(/^Reporte-operativo-semanal-.*\.pdf$/)
     expect(llamadas.some(l => l.startsWith('GET /ruta/reportes/pdf?'))).toBe(true)
   })
+  test('avisa "Se muestran 10 de 27", aclara qué no depende del periodo y actualiza el encabezado', async ({ page }) => {
+    const finalizados = { total: 27, lista: Array.from({ length: 10 }, (_, i) => ({ numero_paso: 15, etapa: 'Finalización', cliente: `Cliente Ficticio ${i}`, fecha_completada: '2026-12-02' })) }
+    await simular(page, { llamadas: [], modalidades: { ...modalidadesConDatos, finalizados } })
+    await entrar(page)
+    const bloque = page.locator('[data-seccion="modalidades-finalizacion"]')
+    await expect(bloque.locator('[data-seccion="mf-finalizados"] [data-mostrando]')).toHaveText('Se muestran 10 de 27')
+    await expect(bloque.locator('[data-tarjeta="mf-finalizadas"] [data-valor]')).toHaveText('27')
+    await expect(bloque.locator('[data-seccion="mf-vencimientos"] [data-mostrando]')).toHaveCount(0)
+    await expect(bloque.locator('[data-tarjeta="mf-vencidas"] [data-nota-periodo]')).toHaveText('No depende del periodo')
+    await expect(bloque.locator('[data-tarjeta="mf-clientes-finalizados"] [data-nota-periodo]')).toContainText('sin importar el periodo')
+    await expect(page.locator('[data-descripcion]')).toContainText('etapas 5 a 15')
+  })
+
+  test('sin la clave nueva el encabezado no menciona las etapas 5 a 15', async ({ page }) => {
+    await simular(page, { llamadas: [] })
+    await entrar(page)
+    await expect(page.locator('[data-descripcion]')).toContainText('etapas 0 a 4')
+    await expect(page.locator('[data-descripcion]')).not.toContainText('5 a 15')
+  })
 })
