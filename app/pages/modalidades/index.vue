@@ -2,7 +2,7 @@
 import { nombresModalidad } from '~/components/modalidades/datos'
 import { useModalidadesApi } from '~/composables/useModalidadesApi'
 import type { ClienteListadoBackend, ModalidadBackend, RespuestaClientes } from '~/types/modalidades-api'
-import { estadoGeneralAplicacion, etiquetaSeguimiento, fechaVisible, modalidadBackend, nombreCompletoModalidades, primeraCitaAplicacion } from '~/utils/modalidades-api'
+import { estadoGeneralAplicacion, estatusSeleccionables, etiquetaSeguimiento, fechaVisible, modalidadBackend, nombreCompletoModalidades, primeraCitaAplicacion } from '~/utils/modalidades-api'
 import { ApiError } from '~/utils/api-error'
 import { useGestionSessionStore } from '~/stores/gestion-session'
 
@@ -60,7 +60,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     <div class="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_auto_auto_auto] xl:items-end">
         <label class="block text-sm">Buscar cliente<input v-model="busqueda" type="search" placeholder="Buscar..." class="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
-        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in catalogos?.estatus ?? []" :key="item.id" :value="String(item.id)">{{ item.nombre }}</option></select></label>
+        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in estatusSeleccionables(catalogos)" :key="item.id" :value="String(item.id)">{{ item.nombre }}</option></select></label>
         <label class="block text-sm">Cita IMSS desde<input v-model="desde" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
         <label class="block text-sm">Cita IMSS hasta<input v-model="hasta" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
       </div>
@@ -79,39 +79,42 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
 >
   <!-- Icono, nombre del cliente y estado general -->
   <div class="flex items-center gap-3 border-b border-neutral-200 pb-3">
-    <UIcon
-      name="i-lucide-circle-user-round"
-      mode="svg"
-      class="size-10 shrink-0 text-profundo-500"
-    />
+  <UIcon
+    name="i-lucide-circle-user-round"
+    mode="svg"
+    class="size-10 shrink-0 text-profundo-500"
+  />
 
-    <h3 class="min-w-0 flex-1 break-words text-sm font-semibold leading-tight text-profundo-500">
+  <!-- Nombre y estado en vertical -->
+  <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+    <h3 class="min-w-0 break-words text-sm font-semibold leading-tight text-profundo-500">
       {{ nombreCompletoModalidades(cliente) }}
     </h3>
 
     <span
-  class="shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-medium"
-  :class="{
-    'border-green-500 bg-green-100 text-green-700':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'FINALIZADO',
+      class="shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-medium"
+      :class="{
+        'border-green-500 bg-green-100 text-green-700':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'FINALIZADO',
 
-    'border-red-400 bg-red-100 text-red-600':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'CANCELADO',
+        'border-red-400 bg-red-100 text-red-600':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'CANCELADO',
 
-    'border-yellow-500 bg-yellow-100 text-yellow-700':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'PENDIENTE',
+        'border-yellow-500 bg-yellow-100 text-yellow-700':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'PENDIENTE',
 
-    'border-marca-500 bg-marca-50 text-marca-700':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'EN PROCESO',
+        'border-marca-500 bg-marca-50 text-marca-700':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'EN PROCESO',
 
-    'border-neutral-300 bg-neutral-100 text-neutral-500':
-      !estadoGeneralAplicacion(cliente.seguimiento)
-  }"
->
-  {{ estadoGeneralAplicacion(cliente.seguimiento) ?? 'No disponible' }}
-</span>
+        'border-neutral-300 bg-neutral-100 text-neutral-500':
+          !estadoGeneralAplicacion(cliente.seguimiento)
+      }"
+    >
+      {{ estadoGeneralAplicacion(cliente.seguimiento) ?? 'No disponible' }}
+    </span>
   </div>
-<!-- Fecha de ingreso -->
+</div>
+<!-- Cita IMSS -->
 <div
   class="mt-4 flex items-center justify-between rounded-lg border border-marca-700/40 bg-marca-50 px-3 py-5 text-sm"
 >
@@ -120,11 +123,11 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
       name="i-lucide-calendar-days"
       class="size-4"
     />
-    Fecha de ingreso
+    Cita IMSS
   </span>
 
   <strong>
-    {{ fechaVisible(cliente.fecha_ingreso) }}
+    {{ cita(cliente) ? fechaVisible(cita(cliente)) : 'Sin cita registrada' }}
   </strong>
 </div>
 
@@ -151,7 +154,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     </span>
   </div>
 
-  <!-- Cita IMSS -->
+  <!-- Fecha de ingreso -->
   <div class="mb-4 mt-3">
     <p class="flex items-center gap-1.5 text-xs text-neutral-500">
       <UIcon
@@ -159,11 +162,11 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
         mode="svg"
         class="size-4 shrink-0"
       />
-      Cita IMSS
+      Fecha de ingreso
     </p>
 
     <p class="mt-1 text-sm">
-      {{ cita(cliente) ? fechaVisible(cita(cliente)) : 'Sin cita registrada' }}
+     {{ fechaVisible(cliente.fecha_ingreso) }}
     </p>
   </div>
 
@@ -172,7 +175,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
   <UButton
     :to="`/modalidades/${cliente.id}`"
     icon="i-lucide-badge-info"
-    class="justify-center bg-acento-500 text-profundo-900 hover:bg-acento-400"
+    class="justify-center bg-acento-500 text-profundo-900 hover:bg-acento-400 active:bg-acento-600"
   >
     Ver detalles
   </UButton>

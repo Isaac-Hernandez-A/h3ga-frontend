@@ -41,6 +41,9 @@ const error = ref("");
 const errorDetalle = ref("");
 const tab = ref<"resumen" | ModalidadId>("resumen");
 const guardando = ref<Record<string, boolean>>({});
+const estadoGeneralPendiente = ref(false);
+const detallesPendientes = ref<ModalidadId[]>([]);
+const sincronizando = ref(false);
 const toast = useToast();
 const modalSubir = ref(false);
 const modalidadSubida = ref<ModalidadId>("m10");
@@ -127,12 +130,32 @@ const asesor = computed(() =>
 );
 let solicitudCliente = 0;
 let solicitudModalidad = 0;
+let actualizacion = 0;
+const lecturasCliente = new Map<string, Promise<DetalleClienteBackend>>();
+
+async function consultarCliente(id: string) {
+  // No reutilizar una lectura iniciada antes de que el PATCH fuera confirmado.
+  const anterior = lecturasCliente.get(id);
+  const lectura = anterior
+    ? anterior.catch(() => undefined).then(() => api.cliente(id))
+    : api.cliente(id);
+  lecturasCliente.set(id, lectura);
+  try {
+    return await lectura;
+  } finally {
+    if (lecturasCliente.get(id) === lectura) lecturasCliente.delete(id);
+  }
+}
+
 async function cargarCliente() {
   modalSubir.value = false;
   const actual = ++solicitudCliente;
   solicitudModalidad++;
   detalle.value = null;
   individuales.value = {};
+  estadoGeneralPendiente.value = false;
+  detallesPendientes.value = [];
+  sincronizando.value = false;
   tab.value = "resumen";
   error.value = "";
   cargando.value = true;
@@ -146,7 +169,7 @@ async function cargarCliente() {
   }
   try {
     const [resultado, nuevosCatalogos] = await Promise.all([
-      api.cliente(id),
+      consultarCliente(id),
       api.catalogos().catch(() => null),
     ]);
     if (actual !== solicitudCliente) return;
@@ -181,9 +204,15 @@ async function cargarCliente() {
 async function recargarDocumentos() {
   const id = detalle.value?.cliente.id;
   if (!id) return;
+  const version = actualizacion;
+  const actual = solicitudCliente;
   try {
-    const actualizado = await api.cliente(id);
-    if (detalle.value?.cliente.id !== id) return;
+    const actualizado = await consultarCliente(id);
+    if (detalle.value?.cliente.id !== id || actual !== solicitudCliente) return;
+    if (version !== actualizacion) {
+      detalle.value = { ...detalle.value, documentos: actualizado.documentos };
+      return;
+    }
     detalle.value = {
       ...detalle.value,
       documentos: actualizado.documentos,
@@ -191,6 +220,7 @@ async function recargarDocumentos() {
       agenda: actualizado.agenda,
       cliente: actualizado.cliente,
     };
+    estadoGeneralPendiente.value = false;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) sesion.cerrarSesion();
     toast.add({
@@ -214,7 +244,16 @@ async function cargarModalidad(item: SeguimientoBackend) {
       detalle.value?.cliente.id === id &&
       resultado.seguimiento.modalidad === item.modalidad
     )
-      individuales.value = { ...individuales.value, [modalidad]: resultado };
+      individuales.value = {
+        ...individuales.value,
+        [modalidad]: {
+          ...resultado,
+          seguimiento:
+            seguimientos.value.find(
+              (seguimiento) => seguimiento.modalidad === item.modalidad,
+            ) ?? resultado.seguimiento,
+        },
+      };
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) sesion.cerrarSesion();
     if (actual === solicitudModalidad)
@@ -237,7 +276,71 @@ function indiceFase(item: SeguimientoBackend) {
     ) + 1
   );
 }
-let actualizacion = 0;
+async function sincronizarSeguimiento() {
+  const id = detalle.value?.cliente.id;
+  if (!id || sincronizando.value) return;
+  const actual = solicitudCliente;
+  sincronizando.value = true;
+  try {
+    while (estadoGeneralPendiente.value || detallesPendientes.value.length) {
+      const version = actualizacion;
+      const modalidades = [...detallesPendientes.value];
+      const [[cliente], resultados] = await Promise.all([
+        Promise.allSettled([
+          estadoGeneralPendiente.value
+            ? consultarCliente(id)
+            : Promise.resolve(null),
+        ]),
+        Promise.allSettled(
+          modalidades.map((modalidad) => api.modalidad(id, modalidad)),
+        ),
+      ]);
+      if (actual !== solicitudCliente || detalle.value?.cliente.id !== id)
+        return;
+      // Otro PATCH pudo confirmarse durante la lectura. Consultar nuevamente el estado más reciente.
+      if (version !== actualizacion) continue;
+
+      if (cliente?.status === "fulfilled" && cliente.value) {
+        detalle.value = cliente.value;
+        estadoGeneralPendiente.value = false;
+      } else if (
+        cliente?.status === "rejected" &&
+        cliente.reason instanceof ApiError &&
+        cliente.reason.status === 401
+      ) {
+        sesion.cerrarSesion();
+      }
+      const pendientes: ModalidadId[] = [];
+      resultados.forEach((resultado, indice) => {
+        const modalidad = modalidades[indice]!;
+        if (resultado.status === "fulfilled") {
+          individuales.value = {
+            ...individuales.value,
+            [modalidad]: {
+              ...resultado.value,
+              seguimiento:
+                seguimientos.value.find(
+                  (item) => modalidadVista[item.modalidad] === modalidad,
+                ) ?? resultado.value.seguimiento,
+            },
+          };
+        } else {
+          pendientes.push(modalidad);
+          if (
+            resultado.reason instanceof ApiError &&
+            resultado.reason.status === 401
+          )
+            sesion.cerrarSesion();
+        }
+      });
+      detallesPendientes.value = pendientes;
+      break;
+    }
+  } finally {
+    if (actual === solicitudCliente) sincronizando.value = false;
+  }
+}
+
 async function actualizarModalidad(
   modalidad: ModalidadId,
   cambios: ActualizarModalidad,
@@ -246,9 +349,36 @@ async function actualizarModalidad(
   const clave = `${id}:${modalidad}`;
   if (!id || guardando.value[clave] || !Object.keys(cambios).length) return;
   guardando.value = { ...guardando.value, [clave]: true };
+  const actual = solicitudCliente;
   try {
-    const confirmado = await api.actualizar(id, modalidad, cambios);
-    if (detalle.value?.cliente.id !== id) return;
+    let confirmado: SeguimientoBackend;
+    try {
+      confirmado = await api.actualizar(id, modalidad, cambios);
+    } catch (e) {
+      if (actual !== solicitudCliente || detalle.value?.cliente.id !== id)
+        return;
+      if (e instanceof ApiError && e.status === 401) sesion.cerrarSesion();
+      const mensaje =
+        e instanceof ApiError
+          ? ((
+              {
+                400: e.message || "Revisa los datos capturados.",
+                401: "Sesión expirada. Inicia sesión nuevamente.",
+                403: "Acceso denegado.",
+                404: "La modalidad ya no está disponible.",
+                409: "El seguimiento cambió o contiene datos inconsistentes.",
+                0: "No se pudo conectar con Gestión.",
+              } as Record<number, string>
+            )[e.status] ?? "No se pudieron guardar los cambios.")
+          : "No se pudieron guardar los cambios.";
+      toast.add({
+        title: "No se guardaron los cambios",
+        description: mensaje,
+        color: "error",
+      });
+      return;
+    }
+    if (actual !== solicitudCliente || detalle.value?.cliente.id !== id) return;
     if (detalle.value.seguimiento)
       detalle.value = {
         ...detalle.value,
@@ -259,39 +389,18 @@ async function actualizarModalidad(
           ),
         },
       };
-    const version = ++actualizacion;
-    const [clienteActualizado, modalidadActualizada] = await Promise.all([
-      api.cliente(id),
-      api.modalidad(id, modalidad),
-    ]);
-    if (detalle.value?.cliente.id !== id || version !== actualizacion) return;
-    detalle.value = clienteActualizado;
-    individuales.value = {
-      ...individuales.value,
-      [modalidad]: modalidadActualizada,
-    };
+    const individual = individuales.value[modalidad];
+    if (individual)
+      individuales.value = {
+        ...individuales.value,
+        [modalidad]: { ...individual, seguimiento: confirmado },
+      };
+    actualizacion++;
+    estadoGeneralPendiente.value = true;
+    if (!detallesPendientes.value.includes(modalidad))
+      detallesPendientes.value = [...detallesPendientes.value, modalidad];
     toast.add({ title: "Cambios guardados", color: "success" });
-  } catch (e) {
-    if (detalle.value?.cliente.id !== id) return;
-    if (e instanceof ApiError && e.status === 401) sesion.cerrarSesion();
-    const mensaje =
-      e instanceof ApiError
-        ? ((
-            {
-              400: "Revisa los datos capturados.",
-              401: "Sesión expirada. Inicia sesión nuevamente.",
-              403: "Acceso denegado.",
-              404: "La modalidad ya no está disponible.",
-              409: "El seguimiento cambió o contiene datos inconsistentes.",
-              0: "No se pudo conectar con Gestión.",
-            } as Record<number, string>
-          )[e.status] ?? "No se pudieron guardar los cambios.")
-        : "No se pudieron guardar los cambios.";
-    toast.add({
-      title: "No se guardaron los cambios",
-      description: mensaje,
-      color: "error",
-    });
+    await sincronizarSeguimiento();
   } finally {
     guardando.value = { ...guardando.value, [clave]: false };
   }
@@ -353,6 +462,43 @@ watch(tab, (nuevaTab) => {
         :to="`/clientes/${detalle.cliente.id}/archivos`"
         >Ver archivos</UButton
       >
+    </div>
+    <div
+      v-if="estadoGeneralPendiente || detallesPendientes.length"
+      role="status"
+      class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border-l-4 border-amber-500 bg-amber-50 p-4 text-sm"
+    >
+      <div class="flex min-w-0 flex-1 items-center gap-3">
+        <UIcon
+          name="i-lucide-refresh-cw"
+          class="size-5 shrink-0 text-amber-600"
+        />
+
+        <div>
+          <p class="font-semibold text-profundo-500">
+            Sincronización pendiente
+          </p>
+
+          <p class="mt-1 text-neutral-700">
+            {{
+              estadoGeneralPendiente
+                ? "Los cambios se guardaron correctamente. Falta actualizar el estado general."
+                : "Los cambios se guardaron correctamente. Falta actualizar el detalle de la modalidad."
+            }}
+          </p>
+        </div>
+      </div>
+
+      <UButton
+        icon="i-lucide-refresh-cw"
+        variant="outline"
+        color="neutral"
+        :loading="sincronizando"
+        :disabled="sincronizando"
+        @click="sincronizarSeguimiento"
+      >
+        Reintentar sincronización
+      </UButton>
     </div>
     <div class="grid grid-cols-1 items-start gap-6 desktop:grid-cols-10">
       <ModalidadesPerfil
@@ -419,6 +565,9 @@ watch(tab, (nuevaTab) => {
             <p class="mt-2 text-sm">
               Estado general:
               {{ detalle.seguimiento?.estado_general ?? "No disponible" }}
+              <span v-if="estadoGeneralPendiente" class="text-neutral-500"
+                >(último valor confirmado)</span
+              >
             </p>
           </div>
           <div class="grid gap-4 sm:grid-cols-2">

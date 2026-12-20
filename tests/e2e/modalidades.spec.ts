@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { EstatusSeguimiento, SeguimientoBackend } from "../../app/types/modalidades-api";
 
 const clienteId = "11111111-1111-4111-8111-111111111111";
 const cliente = {
@@ -23,13 +24,18 @@ const estatus = [
   ...nombres.map((nombre, index) => ({
     id: index + 2,
     nombre,
+    categoria: nombre === "Por iniciar" ? "pendiente" : nombre === "Finalizado" ? "completado" : "en_proceso",
     terminal: nombre === "Finalizado",
     alternativo: false,
   })),
-  { id: 7, nombre: "Bloqueado", terminal: false, alternativo: true },
-  { id: 8, nombre: "Cancelado", terminal: false, alternativo: true },
-  { id: 9, nombre: "Detenido", terminal: false, alternativo: true },
+  { id: 7, nombre: "Bloqueado", categoria: "excepcion", terminal: false, alternativo: true },
+  { id: 8, nombre: "Cancelado", categoria: "excepcion", terminal: true, alternativo: true },
+  { id: 9, nombre: "Detenido", categoria: "excepcion", terminal: false, alternativo: true },
 ];
+function estatusLectura(id: number): EstatusSeguimiento {
+  const item = estatus.find(estado => estado.id === id)!;
+  return { id: item.id, nombre: item.nombre };
+}
 const documento = {
   id: "44444444-4444-4444-8444-444444444444",
   cliente_id: clienteId,
@@ -68,11 +74,15 @@ function sesionGestion() {
 }
 
 async function simularApi(page: import("@playwright/test").Page) {
-  const seguimientos = [
+  const seguimientos: (SeguimientoBackend & { estatus: EstatusSeguimiento })[] = [
     {
       modalidad: "modalidad_10",
       etapa_tramite_id: "e-10",
-      estatus: estatus[0]!,
+      estatus: estatusLectura(2),
+      avance_porcentaje: 10,
+      fecha_compromiso: null,
+      fecha_completada: null,
+      accion_a_realizar: null,
       fecha_cita_imss: "2026-12-20T00:00:00.000Z",
       ultimo_salario_diario_registrado: "350.25",
       motivo_cierre: null,
@@ -82,7 +92,11 @@ async function simularApi(page: import("@playwright/test").Page) {
     {
       modalidad: "modalidad_40_retroactiva",
       etapa_tramite_id: "e-40r",
-      estatus: estatus[2]!,
+      estatus: estatusLectura(4),
+      avance_porcentaje: 40,
+      fecha_compromiso: null,
+      fecha_completada: null,
+      accion_a_realizar: null,
       fecha_cita_imss: "2026-12-22T00:00:00.000Z",
       ultimo_salario_diario_registrado: "500.00",
       motivo_cierre: null,
@@ -110,6 +124,8 @@ async function simularApi(page: import("@playwright/test").Page) {
           : "EN PROCESO",
     modalidades: seguimientos,
   });
+  await page.route("**/api/**", route => route.fulfill({ status: 404, json: { message: "Ruta sin simular" } }));
+  await page.route("**/api/avisos?**", route => route.fulfill({ json: [] }));
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({
       status: 200,
@@ -171,16 +187,17 @@ async function simularApi(page: import("@playwright/test").Page) {
         >;
         escrituras.push(cambios);
         if (cambios.estatus_id !== undefined) {
-          item.estatus = estatus.find(
-            (estado) => estado.id === cambios.estatus_id,
-          )!;
+          item.estatus = estatusLectura(Number(cambios.estatus_id));
+          if (item.estatus.id === 2) item.avance_porcentaje = 10;
+          if (item.estatus.id === 6) item.avance_porcentaje = 100;
         }
+        if (cambios.avance_porcentaje !== undefined) item.avance_porcentaje = Number(cambios.avance_porcentaje);
         if (cambios.motivo_rechazo !== undefined)
           item.motivo_cierre = cambios.motivo_rechazo as string;
         if (cambios.fecha_cita_imss !== undefined)
           item.fecha_cita_imss =
             cambios.fecha_cita_imss === null
-              ? null!
+              ? null
               : `${cambios.fecha_cita_imss}T00:00:00.000Z`;
         if (cambios.ultimo_salario_diario_registrado !== undefined)
           item.ultimo_salario_diario_registrado =
@@ -260,9 +277,9 @@ test("formulario independiente, cancelación y persistencia tras recargar", asyn
   await page.getByLabel("Último salario diario registrado").fill("420.20");
 
   await page.getByRole("button", {
-    name: "Guardar",
+    name: "Guardar cambios",
     exact: true,
-  }).click();
+  }).last().click();
 
   await expect(page.getByLabel("Fecha de cita IMSS")).toHaveValue("2027-02-15");
 
@@ -309,11 +326,13 @@ test("stepper, estados alternativos y reactivación usan una solicitud por cambi
   const guardar = page.getByRole("button", {
     name: "Guardar cambios",
     exact: true,
-  });
+  }).first();
 
-  const selectorEstatus = page.getByLabel("Estatus", {
+  const selectorEstatus = page.getByRole("combobox", {
+    name: "Estatus",
     exact: true,
   });
+  const avance = page.getByRole("spinbutton", { name: /Avance \(%\)/ });
 
   // 1. Finalizar.
   await page.getByRole("button", {
@@ -327,7 +346,8 @@ test("stepper, estados alternativos y reactivación usan una solicitud por cambi
   await guardar.click();
 
   await expect.poll(() => api.escrituras.length).toBe(1);
-  await expect(guardar).toBeEnabled();
+  await expect(guardar).toBeDisabled();
+  await expect(avance).toHaveValue("100");
 
   // 2. Bloquear con motivo.
   await page.getByRole("button", {
@@ -344,7 +364,8 @@ test("stepper, estados alternativos y reactivación usan una solicitud por cambi
   await guardar.click();
 
   await expect.poll(() => api.escrituras.length).toBe(2);
-  await expect(guardar).toBeEnabled();
+  await expect(guardar).toBeDisabled();
+  await expect(avance).toHaveValue("100");
 
   // 3. Detener.
   await page.getByRole("button", {
@@ -357,7 +378,8 @@ test("stepper, estados alternativos y reactivación usan una solicitud por cambi
   await guardar.click();
 
   await expect.poll(() => api.escrituras.length).toBe(3);
-  await expect(guardar).toBeEnabled();
+  await expect(guardar).toBeDisabled();
+  await expect(avance).toHaveValue("100");
 
   // 4. Reactivar.
   await page.getByRole("button", {
@@ -366,11 +388,13 @@ test("stepper, estados alternativos y reactivación usan una solicitud por cambi
   }).click();
 
   await expect(selectorEstatus).toHaveValue("3");
+  await expect(guardar).toBeDisabled();
+  await avance.fill("65");
 
   await guardar.click();
 
   await expect.poll(() => api.escrituras.length).toBe(4);
-  await expect(guardar).toBeEnabled();
+  await expect(guardar).toBeDisabled();
 
   expect(api.escrituras).toEqual([
     { estatus_id: 6 },
@@ -379,7 +403,7 @@ test("stepper, estados alternativos y reactivación usan una solicitud por cambi
       motivo_rechazo: "Falta documento",
     },
     { estatus_id: 9 },
-    { estatus_id: 3 },
+    { estatus_id: 3, avance_porcentaje: 65 },
   ]);
 
   // Comprobar persistencia.
@@ -391,7 +415,14 @@ test("stepper, estados alternativos y reactivación usan una solicitud por cambi
   }).click();
 
   await expect(selectorEstatus).toHaveValue("3");
+  await expect(avance).toHaveValue("65");
   expect(api.escrituras).toHaveLength(4);
+
+  await avance.fill("75");
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).last().click();
+  await expect.poll(() => api.escrituras.length).toBe(5);
+  expect(api.escrituras[4]).toEqual({ avance_porcentaje: 75 });
+  await expect(page.getByText("Avance de la modalidad:", { exact: false })).toContainText("75%");
 });
 
 test("documentos solo de lectura y diseño a 1440 y 1920 píxeles", async ({

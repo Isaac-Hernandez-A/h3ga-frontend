@@ -1,5 +1,6 @@
 import { useGestionApi } from "~/composables/useGestionApi";
 import type {
+  AplicacionBackend,
   ActualizarModalidad,
   CatalogosModalidades,
   DetalleClienteBackend,
@@ -10,6 +11,7 @@ import type {
 } from "~/types/modalidades-api";
 import { modalidadBackend } from "~/utils/modalidades-api";
 import type { ModalidadId } from "~/types/modalidades";
+import { ApiError } from "~/utils/api-error";
 
 // La API unificada incluye el prefijo /api, igual que el resto de Gesti�n.
 const BASE = "/gestion/modalidades";
@@ -37,19 +39,34 @@ export function useModalidadesApi() {
       api.get<DetalleClienteBackend>(
         `${BASE}/clientes/${encodeURIComponent(id)}`,
       ),
+    asignaciones: async (id: string): Promise<AplicacionBackend | null> => {
+      const aplicacion = await api.get<AplicacionBackend | null | undefined | "">(
+        `${BASE}/clientes/${encodeURIComponent(id)}/modalidades`,
+      );
+      // Ofetch devuelve una cadena vacía para un HTTP 200 sin contenido y undefined si no hay flujo de cuerpo.
+      return aplicacion === "" || aplicacion === undefined ? null : aplicacion;
+    },
     modalidad: (id: string, modalidad: ModalidadId) =>
       api.get<DetalleModalidadBackend>(
         `${BASE}/clientes/${encodeURIComponent(id)}/modalidades/${modalidadBackend[modalidad]}`,
       ),
-    actualizar: (
+    actualizar: async (
       id: string,
       modalidad: ModalidadId,
       cambios: ActualizarModalidad,
-    ) =>
-      api.patch<SeguimientoBackend>(
+    ) => {
+      const { estatus_id, avance_porcentaje, motivo_rechazo, fecha_cita_imss, ultimo_salario_diario_registrado } = cambios;
+      if (avance_porcentaje !== undefined && (!Number.isInteger(avance_porcentaje) || avance_porcentaje < 0 || avance_porcentaje > 100)) {
+        throw new ApiError(400, "El avance debe ser un entero de 0 a 100.");
+      }
+      const datos = Object.fromEntries(Object.entries({
+        estatus_id, avance_porcentaje, motivo_rechazo, fecha_cita_imss, ultimo_salario_diario_registrado,
+      }).filter(([, valor]) => valor !== undefined));
+      return api.patch<SeguimientoBackend>(
         `${BASE}/clientes/${encodeURIComponent(id)}/modalidades/${modalidadBackend[modalidad]}`,
-        cambios,
-      ),
+        datos,
+      );
+    },
     documentos: (clienteId: string, modalidad: ModalidadId) =>
       api.get<DocumentoBackend[]>(docBase(clienteId, modalidad)),
     subirDocumento: (

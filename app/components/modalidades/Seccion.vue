@@ -10,6 +10,7 @@ import type {
 import { nombresModalidad } from "./datos";
 import { pasosModalidad } from "~/utils/modalidades-estado-general";
 import {
+  estatusSeleccionables,
   fechaCivil,
   fechaVisible,
   modalidadBackend,
@@ -50,41 +51,144 @@ const estatusBorradorId = ref<number | null>(
   props.seguimiento.estatus?.id ?? null,
 );
 const motivoBloqueo = ref(props.seguimiento.motivo_cierre ?? "");
+const avanceBorrador = ref<number | string>(
+  props.seguimiento.avance_porcentaje ?? "",
+);
 const estatusPersistidoId = computed(
   () => props.seguimiento.estatus?.id ?? null,
 );
-const estatusBorrador = computed(
-  () =>
-    props.catalogos?.estatus.find(
-      (item) => item.id === estatusBorradorId.value,
-    ) ??
-    props.seguimiento.estatus ??
-    null,
+const opcionesEstatus = computed(() => estatusSeleccionables(props.catalogos));
+const estatusBorrador = computed(() =>
+  estatusBorradorId.value === estatusPersistidoId.value
+    ? props.seguimiento.estatus
+    : (opcionesEstatus.value.find(
+        (item) => item.id === estatusBorradorId.value,
+      ) ?? null),
+);
+
+const resultadoEstatus = computed(() => {
+  const nombre = estatusBorrador.value?.nombre;
+
+  switch (nombre) {
+    case "En proceso cliente":
+    case "En proceso asesor":
+    case "En proceso Instituto":
+      return {
+        texto: "En proceso",
+        icono: "i-lucide-thumbs-up",
+        clases: "border-blue-200 bg-blue-50 text-blue-600",
+      };
+
+    case "Finalizado":
+      return {
+        texto: "Seguimiento finalizado.",
+        icono: "i-lucide-check",
+        clases: "border-green-200 bg-green-50 text-green-600",
+      };
+
+    case "Cancelado":
+      return {
+        texto: "Modalidad cancelada.",
+        icono: "i-lucide-ban",
+        clases: "border-red-200 bg-red-50 text-red-600",
+      };
+
+    case "Bloqueado":
+      return {
+        texto: "Modalidad bloqueada.",
+        icono: "i-lucide-ban",
+        clases: "border-red-200 bg-red-50 text-red-600",
+      };
+
+    default:
+      return {
+        texto: nombre ?? "Estatus no disponible",
+        icono: "i-lucide-clock",
+        clases: "border-neutral-200 bg-neutral-50 text-neutral-600",
+      };
+  }
+});
+
+const valorSelectorEstatus = computed(() =>
+  opcionesEstatus.value.some((item) => item.id === estatusBorradorId.value)
+    ? String(estatusBorradorId.value)
+    : "",
 );
 const pasoActual = computed(() => {
   const nombre = estatusBorrador.value?.nombre;
-  return pasosModalidad.includes(nombre as (typeof pasosModalidad)[number])
-    ? nombre
-    : undefined;
+  // Nuxt UI interpreta undefined como el primer paso. El índice -1 deja los cinco pasos inactivos.
+  return pasosModalidad.indexOf(nombre as (typeof pasosModalidad)[number]);
 });
 watch(
-  () => [
-    props.seguimiento.fecha_cita_imss,
-    props.seguimiento.ultimo_salario_diario_registrado,
-  ],
-  () => {
-    fechaBorrador.value = fechaCivil(props.seguimiento.fecha_cita_imss);
-    salarioBorrador.value =
-      props.seguimiento.ultimo_salario_diario_registrado ?? "";
+  () => props.seguimiento.fecha_cita_imss,
+  (fecha) => {
+    fechaBorrador.value = fechaCivil(fecha);
   },
 );
 watch(
-  () => [props.seguimiento.estatus?.id, props.seguimiento.motivo_cierre],
-  () => {
-    estatusBorradorId.value = props.seguimiento.estatus?.id ?? null;
-    motivoBloqueo.value = props.seguimiento.motivo_cierre ?? "";
+  () => props.seguimiento.ultimo_salario_diario_registrado,
+  (salario) => {
+    salarioBorrador.value = salario ?? "";
   },
 );
+watch(
+  () => props.seguimiento.estatus?.id,
+  (id) => {
+    estatusBorradorId.value = id ?? null;
+    motivoBloqueo.value = props.seguimiento.motivo_cierre ?? "";
+    avanceBorrador.value = props.seguimiento.avance_porcentaje ?? "";
+  },
+);
+watch(
+  () => props.seguimiento.motivo_cierre,
+  (motivo) => {
+    motivoBloqueo.value = motivo ?? "";
+  },
+);
+
+watch(
+  () => props.seguimiento.avance_porcentaje,
+  (avance) => {
+    avanceBorrador.value = avance ?? "";
+  },
+);
+
+const cambiosAvancePendientes = computed(
+  () => avanceBorrador.value !== (props.seguimiento.avance_porcentaje ?? ""),
+);
+
+const avanceEditable = computed(() =>
+  ["En proceso cliente", "En proceso asesor", "En proceso Instituto"].includes(
+    estatusBorrador.value?.nombre ?? "",
+  ),
+);
+
+const avanceValido = computed(() => {
+  if (!avanceEditable.value) return true;
+
+  const avance = avanceBorrador.value;
+
+  return (
+    typeof avance === "number" &&
+    Number.isInteger(avance) &&
+    avance >= 20 &&
+    avance <= 90
+  );
+});
+
+const rangoAvance = computed(() => {
+  if (avanceEditable.value) return "Rango permitido: 20–90%";
+
+  switch (estatusBorrador.value?.nombre) {
+    case "Por iniciar":
+      return "Avance fijo: 10%";
+    case "Finalizado":
+      return "Avance fijo: 100%";
+    default:
+      return "Se conserva el avance anterior";
+  }
+});
+
 const cambiosPendientes = computed(
   () =>
     fechaBorrador.value !== fechaCivil(props.seguimiento.fecha_cita_imss) ||
@@ -127,28 +231,41 @@ function cancelarDatos() {
   salarioBorrador.value =
     props.seguimiento.ultimo_salario_diario_registrado ?? "";
 }
+
 function cancelarEstatus() {
   estatusBorradorId.value = props.seguimiento.estatus?.id ?? null;
   motivoBloqueo.value = props.seguimiento.motivo_cierre ?? "";
+  avanceBorrador.value = props.seguimiento.avance_porcentaje ?? "";
 }
 function cancelarTodo() {
   cancelarDatos();
   cancelarEstatus();
 }
+
 const puedeGuardar = computed(() => {
-  if (props.guardando) return false;
+  if (
+    props.guardando ||
+    !motivoBloqueoValido.value ||
+    ((cambiosEstatusPendientes.value || cambiosAvancePendientes.value) &&
+      !avanceValido.value)
+  ) {
+    return false;
+  }
+
   const incluirDatos = cambiosPendientes.value && salarioValido.value;
+
   const incluirEstatus =
     cambiosEstatusPendientes.value &&
     !!estatusBorradorId.value &&
     motivoBloqueoValido.value;
-  return incluirDatos || incluirEstatus;
+
+  const incluirAvance = avanceEditable.value && cambiosAvancePendientes.value;
+
+  return incluirDatos || incluirEstatus || incluirAvance;
 });
 
 function guardarCambios() {
-  if (props.guardando) return;
-
-  if (!motivoBloqueoValido.value) return;
+  if (!puedeGuardar.value) return;
 
   const cambios: ActualizarModalidad = {};
 
@@ -174,25 +291,46 @@ function guardarCambios() {
     }
   }
 
+  if (
+    avanceEditable.value &&
+    (cambiosAvancePendientes.value || cambiosEstatusPendientes.value)
+  ) {
+    cambios.avance_porcentaje = Number(avanceBorrador.value);
+  }
+
   if (Object.keys(cambios).length === 0) return;
 
   emit("actualizar", cambios);
 }
 function seleccionarBorradorEstatus(id: number) {
-  if (props.guardando || !id) return;
-  const estatus = props.catalogos?.estatus.find((item) => item.id === id);
+  if (props.guardando || !id || id === estatusBorradorId.value) return;
+  const estatus = opcionesEstatus.value.find((item) => item.id === id);
   if (!estatus) return;
+  const eraEditable = avanceEditable.value;
   estatusBorradorId.value = id;
-  // Si vuelve al estatus persistido, restaura motivo persistido; si selecciona otro no bloqueado, limpia motivo local.
+
+  // Los cambios de estatus iniciados por el usuario son independientes de las lecturas y la cancelación.
+  if (avanceEditable.value) {
+    if (!eraEditable) avanceBorrador.value = props.seguimiento.avance_porcentaje ?? "";
+  } else if (id === estatusPersistidoId.value) {
+    avanceBorrador.value = props.seguimiento.avance_porcentaje ?? "";
+  } else if (estatus.nombre === "Por iniciar") {
+    avanceBorrador.value = 10;
+  } else if (estatus.nombre === "Finalizado") {
+    avanceBorrador.value = 100;
+  } else {
+    avanceBorrador.value = props.seguimiento.avance_porcentaje ?? "";
+  }
+
   if (id === estatusPersistidoId.value) {
     motivoBloqueo.value = props.seguimiento.motivo_cierre ?? "";
-  } else if (estatus.nombre !== "Bloqueado") {
+  } else {
     motivoBloqueo.value = "";
   }
 }
 function seleccionarPaso(value: string | number | undefined) {
   if (props.guardando) return;
-  const estatus = props.catalogos?.estatus.find(
+  const estatus = opcionesEstatus.value.find(
     (item) => item.nombre === String(value),
   );
   if (estatus) seleccionarBorradorEstatus(estatus.id);
@@ -802,9 +940,18 @@ async function eliminarDocumento() {
             >1</span
           >Estatus del trámite
         </h3>
-        <span class="text-xs text-neutral-500"
-          >Avance independiente de la modalidad</span
+        <span
+          class="inline-flex w-fit items-center gap-1 rounded-md border-2 border-marca-500 bg-marca-100 px-3 py-1 text-xs text-black"
         >
+          <template v-if="seguimiento.avance_porcentaje != null">
+            Avance de la modalidad:
+            <strong class="font-bold">
+              {{ seguimiento.avance_porcentaje }}%
+            </strong>
+          </template>
+
+          <template v-else> Avance independiente de la modalidad </template>
+        </span>
       </div>
       <div
         class="mt-6 overflow-x-auto pb-2"
@@ -824,9 +971,7 @@ async function eliminarDocumento() {
       >
         <span>Finales alternativos:</span
         ><UButton
-          v-for="estado in catalogos?.estatus.filter(
-            (item) => item.alternativo,
-          ) ?? []"
+          v-for="estado in opcionesEstatus.filter((item) => item.alternativo)"
           :key="estado.id"
           variant="outline"
           color="neutral"
@@ -840,32 +985,76 @@ async function eliminarDocumento() {
           >{{ estado.nombre }}</UButton
         >
       </div>
-      <div class="mt-5 grid gap-4 sm:grid-cols-2">
-        <label class="text-sm"
-          >Estatus<select
-            :value="String(estatusBorradorId ?? '')"
-            :disabled="guardando || !catalogos"
-            class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2"
-            @change="seleccionarEstado"
-          >
-            <option value="" disabled>Selecciona un estado</option>
-            <option
-              v-for="estado in catalogos?.estatus ?? []"
-              :key="estado.id"
-              :value="String(estado.id)"
-            >
-              {{ estado.nombre }}
-            </option>
-          </select></label
-        >
-        <div
-          class="flex items-center gap-2 rounded-lg border-l-4 border-sky-400 bg-marca-200 px-4 text-sm"
-        >
-          <UIcon name="i-lucide-thumbs-up" class="size-5 shrink-0" />
 
-          {{ estatusBorrador?.nombre ?? "Estatus no disponible" }}
+      <div class="mt-5 grid items-start gap-4 sm:grid-cols-2">
+        <div class="min-w-0 space-y-3">
+          <!-- Selector de estatus -->
+          <label class="block text-sm">
+            Estatus
+            <select
+              :value="valorSelectorEstatus"
+              :disabled="guardando || !catalogos"
+              class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2"
+              @change="seleccionarEstado"
+            >
+              <option value="" disabled>Selecciona un estado</option>
+
+              <option
+                v-for="estado in opcionesEstatus"
+                :key="estado.id"
+                :value="String(estado.id)"
+              >
+                {{ estado.nombre }}
+              </option>
+            </select>
+          </label>
+
+          <!-- Porcentaje de avance -->
+          <div>
+            <label class="block text-sm">
+              Avance (%)
+
+              <div
+                class="mt-1 flex w-fit items-center gap-2 rounded-md border border-neutral-300 px-3 py-2"
+                :class="[
+                  avanceEditable ? 'bg-white' : 'bg-neutral-100',
+                  !avanceValido ? 'border-red-500' : '',
+                ]"
+              >
+                <input
+                  v-model.number="avanceBorrador"
+                  type="number"
+                  :min="avanceEditable ? 20 : 0"
+                  :max="avanceEditable ? 90 : 100"
+                  step="1"
+                  :disabled="guardando || !catalogos || !avanceEditable"
+                  class="w-14 bg-transparent outline-none"
+                >
+                <span class="text-xs text-neutral-500">%</span>
+              </div>
+            </label>
+
+            <p
+              class="mt-1 text-xs"
+              :class="avanceValido ? 'text-neutral-500' : 'text-red-700'"
+            >
+              {{ rangoAvance }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Tarjeta de resultado -->
+        <div
+          role="status"
+          class="flex min-h-16 w-full items-center gap-3 rounded-lg border px-4 py-3 text-sm font-medium transition-colors duration-200"
+          :class="resultadoEstatus.clases"
+        >
+          <UIcon :name="resultadoEstatus.icono" class="size-6 shrink-0" />
+
+          <span>{{ resultadoEstatus.texto }}</span>
         </div>
       </div>
+
       <label v-if="esBloqueadoBorrador" class="mt-4 block text-sm">
         Motivo de bloqueo
         <textarea
@@ -895,7 +1084,10 @@ async function eliminarDocumento() {
             variant="outline"
             color="neutral"
             :disabled="
-              guardando || (!cambiosPendientes && !cambiosEstatusPendientes)
+              guardando ||
+              (!cambiosPendientes &&
+                !cambiosEstatusPendientes &&
+                !cambiosAvancePendientes)
             "
             @click="cancelarTodo"
           >
@@ -905,7 +1097,7 @@ async function eliminarDocumento() {
           <UButton
             color="warning"
             :loading="guardando"
-            :disabled="guardando"
+            :disabled="!puedeGuardar"
             @click="guardarCambios"
           >
             Guardar cambios
@@ -945,12 +1137,13 @@ async function eliminarDocumento() {
             ><span class="text-xs text-neutral-500">MXN</span>
           </div></label
         ><UButton
-          color="warning"
-          :loading="guardando"
-          :disabled="!puedeGuardar"
-          @click="guardarCambios"
-          >Guardar</UButton
-        >
+  color="warning"
+  :loading="guardando"
+  :disabled="!puedeGuardar"
+  @click="guardarCambios"
+>
+  Guardar cambios
+</UButton>
       </div>
       <p v-if="!salarioValido" role="alert" class="mt-1 text-xs text-red-700">
         Ingresa un salario válido (máximo 8 enteros y hasta 2 decimales).

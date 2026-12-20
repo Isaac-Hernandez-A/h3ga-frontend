@@ -1,10 +1,9 @@
 import type { ModalidadId, EstadoModalidad, EstadoGeneral } from '~/types/modalidades'
-import type { AplicacionBackend, ClienteBackend, ModalidadBackend, SeguimientoBackend } from '~/types/modalidades-api'
+import type { AplicacionBackend, CatalogosModalidades, ClienteBackend, ModalidadBackend, SeguimientoBackend } from '~/types/modalidades-api'
 import { pasosModalidad } from '~/utils/modalidades-estado-general'
 
 export const modalidadBackend: Record<ModalidadId, ModalidadBackend> = { m10: 'modalidad_10', m40: 'modalidad_40', m40r: 'modalidad_40_retroactiva' }
 export const modalidadVista: Record<ModalidadBackend, ModalidadId> = { modalidad_10: 'm10', modalidad_40: 'm40', modalidad_40_retroactiva: 'm40r' }
-export const modalidadesIds: ModalidadId[] = ['m10', 'm40', 'm40r']
 export const nombreCompletoModalidades = (cliente: ClienteBackend) => [cliente.nombre, cliente.apellido_paterno, cliente.apellido_materno].filter(Boolean).join(' ')
 export const fechaCivil = (valor: string | null | undefined) => valor?.slice(0, 10) ?? ''
 export function fechaVisible(valor: string | null | undefined): string {
@@ -18,6 +17,9 @@ export function estadoVisual(seguimiento: SeguimientoBackend): EstadoModalidad |
 }
 export function etiquetaSeguimiento(seguimiento: SeguimientoBackend): string {
   return seguimiento.estatus?.nombre ?? 'No disponible'
+}
+export function estatusSeleccionables(catalogos: CatalogosModalidades | null) {
+  return catalogos?.estatus.filter(estatus => estatus.categoria !== 'no_aplica' && estatus.nombre.trim().toLowerCase() !== 'no aplica') ?? []
 }
 export function estadoGeneralAplicacion(aplicacion: AplicacionBackend | null): EstadoGeneral | null {
   return aplicacion?.estado_general ?? null
