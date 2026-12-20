@@ -9,7 +9,6 @@ import { useGestionSessionStore } from '~/stores/gestion-session'
 definePageMeta({ titulo: 'Modalidades' })
 const api = useModalidadesApi()
 const sesion = useGestionSessionStore()
-const asesor = computed(() => [sesion.usuario?.nombre, sesion.usuario?.apellido_paterno, sesion.usuario?.apellido_materno].filter(Boolean).join(' ') || 'No disponible')
 const respuesta = ref<RespuestaClientes | null>(null)
 const cargando = ref(false)
 const error = ref('')
@@ -79,7 +78,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
   class="flex min-w-0 flex-col rounded-xl border-2 border-neutral-200 bg-white p-4 shadow-sm"
 >
   <!-- Icono, nombre del cliente y estado general -->
-  <div class="flex items-center gap-3">
+  <div class="flex items-center gap-3 border-b border-neutral-200 pb-3">
     <UIcon
       name="i-lucide-circle-user-round"
       mode="svg"
@@ -112,35 +111,29 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
   {{ estadoGeneralAplicacion(cliente.seguimiento) ?? 'No disponible' }}
 </span>
   </div>
+<!-- Fecha de ingreso -->
+<div
+  class="mt-4 flex items-center justify-between rounded-lg border border-marca-700/40 bg-marca-50 px-3 py-5 text-sm"
+>
+  <span class="flex items-center gap-2 text-neutral-600">
+    <UIcon
+      name="i-lucide-calendar-days"
+      class="size-4"
+    />
+    Fecha de ingreso
+  </span>
 
-  <!-- Cuadro del asesor -->
-  <div class="mt-4 w-full rounded-lg border border-marca-400 bg-marca-50 px-3 py-2.5">
-    <div class="flex items-center gap-2 text-sm text-profundo-400">
-      <UIcon
-        name="i-lucide-circle-user-round"
-        mode="svg"
-        class="size-4 shrink-0"
-      />
-      <span>Asesor(a)</span>
-    </div>
-
-    <p class="mt-1 break-words text-sm font-semibold text-profundo-500">
-      {{ asesor }}
-    </p>
-  </div>
-
-  <!-- Fecha de ingreso -->
-  <div class="my-3 flex justify-between gap-2 border-y border-neutral-200 py-2 text-xs text-neutral-500">
-    <span>Fecha de ingreso</span>
-    <span>{{ fechaVisible(cliente.fecha_ingreso) }}</span>
-  </div>
+  <strong>
+    {{ fechaVisible(cliente.fecha_ingreso) }}
+  </strong>
+</div>
 
   <!-- Modalidades activas -->
-  <p class="text-xs uppercase text-neutral-500">
+  <p class="mt-4 mb-1 text-xs uppercase text-neutral-500">
     Modalidades activas
   </p>
 
-  <div class="mt-1 flex min-h-7 flex-wrap gap-1">
+  <div class="mt-1 flex min-h-7 flex-wrap gap-2">
     <span
       v-for="seguimiento in cliente.seguimiento.modalidades"
       :key="seguimiento.modalidad"
@@ -174,16 +167,15 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     </p>
   </div>
 
-  <!-- Botones horizontales de ancho completo -->
-  <div class="mt-auto grid w-full grid-rows-1 gap-2">
-    <UButton
-      :to="`/modalidades/${cliente.id}`"
-      icon="i-lucide-arrow-right"
-      color="warning"
-      class="w-full justify-center"
-    >
-      Ver detalles
-    </UButton>
+  <!-- Botones de acciones -->
+<div class="mt-auto grid grid-rows-2 gap-2">
+  <UButton
+    :to="`/modalidades/${cliente.id}`"
+    icon="i-lucide-badge-info"
+    class="justify-center bg-acento-500 text-profundo-900 hover:bg-acento-400"
+  >
+    Ver detalles
+  </UButton>
 
     <UButton
       :to="`/clientes/${cliente.id}/archivos`"
