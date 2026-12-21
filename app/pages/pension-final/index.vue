@@ -305,11 +305,6 @@ onMounted(async () => {
         :items-per-page="limit"
       />
     </div>
-    <p class="text-xs text-neutral-500">
-      Los datos mostrados provienen del backend de Proceso Final. El detalle
-      puede requerir la integración de la Tarea 4 para abrir clientes reales por
-      UUID.
-    </p>
   </section>
 </template>
 
