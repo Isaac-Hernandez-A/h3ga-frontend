@@ -15,7 +15,6 @@ export interface EntradaMenu {
 export const SECCION_SISTEMA = 'Sistema'
 
 // OCULTAS (disponible: false), verificado contra el backend de la demo:
-// - Pensión final: pendiente de su backend propio (hoy usa datos de prueba). Servicios complementarios ya se muestra.
 // Gestión Documental se muestra; su botón «eliminar envío» está oculto en la pantalla hasta que el backend tenga
 // DELETE /gestion/documental/envios/{id}.
 // Modalidades, Gestión Documental, Gestión Auxiliar, Biblioteca y Formatos institucionales cargan sus datos sin errores y se muestran.
@@ -29,7 +28,7 @@ const ENTRADAS: EntradaMenu[] = [
   { etiqueta: 'Centro de avisos', ruta: '/avisos', icono: 'i-lucide-bell', seccion: 'General' },
   { etiqueta: 'Reportes', ruta: '/reportes', icono: 'i-lucide-file-chart-pie', seccion: 'General' },
   { etiqueta: 'Usuarios y roles', ruta: '/usuarios', icono: 'i-lucide-user-cog', seccion: 'General' },
-  { etiqueta: 'Pensión final', ruta: '/pension-final', icono: 'i-lucide-flag', seccion: 'Estrategias y servicios', disponible: false }, // Pendiente: backend propio (hoy usa datos de prueba)
+  { etiqueta: 'Pensión final', ruta: '/pension-final', icono: 'i-lucide-flag', seccion: 'Estrategias y servicios' },
   { etiqueta: 'Modalidades', ruta: '/modalidades', icono: 'i-lucide-briefcase-business', seccion: 'Estrategias y servicios' },
   { etiqueta: 'Servicios complementarios', ruta: '/servicios-complementarios', icono: 'i-lucide-puzzle', seccion: 'Estrategias y servicios' },
   { etiqueta: 'Diagnósticos', ruta: '/diagnosticos', icono: 'i-lucide-clipboard-pen-line', seccion: 'Diagnósticos y trámites' },

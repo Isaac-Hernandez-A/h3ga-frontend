@@ -27,6 +27,7 @@ describe('menuPara', () => {
       { etiqueta: 'Agenda y citas', ruta: '/agenda' },
       { etiqueta: 'Centro de avisos', ruta: '/avisos' },
       { etiqueta: 'Reportes', ruta: '/reportes' },
+      { etiqueta: 'Pensión final', ruta: '/pension-final' },
       { etiqueta: 'Modalidades', ruta: '/modalidades' },
       { etiqueta: 'Servicios complementarios', ruta: '/servicios-complementarios' },
       { etiqueta: 'Diagnósticos', ruta: '/diagnosticos' },
@@ -61,8 +62,9 @@ describe('menuPara', () => {
     expect(etiquetas('auxiliar')).not.toContain('Usuarios y roles')
     expect(etiquetas('asesor')).not.toContain('Usuarios y roles')
     expect(etiquetas('supervisor')).not.toContain('Biblioteca')
-    // Oculta por ahora (ver menu.ts): Pensión final espera su backend propio (hoy usa datos de prueba).
-    for (const rol of ROLES) expect(etiquetas(rol), `${rol} Pensión final`).not.toContain('Pensión final')
+    // Pensión final ya usa la API real y aparece solo para el asesor.
+    expect(etiquetas('asesor')).toContain('Pensión final')
+    for (const rol of ['auxiliar', 'supervisor'] as Rol[]) expect(etiquetas(rol), `${rol} Pensión final`).not.toContain('Pensión final')
     expect(etiquetas('asesor')).toContain('Servicios complementarios')
   })
 
