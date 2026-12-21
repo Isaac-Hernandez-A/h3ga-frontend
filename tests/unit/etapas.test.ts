@@ -528,6 +528,23 @@ describe('Cambio de estatus en el expediente', () => {
     expect(escrituras(fetchMock)).toHaveLength(0)
   })
 
+  it.each([
+    { asignaciones: ['modalidad_10', 'modalidad_40_retroactiva'], pasos: [5, 7] },
+    { asignaciones: ['modalidad_40'], pasos: [6] },
+  ] satisfies { asignaciones: ModalidadBackend[], pasos: number[] }[])('no ofrece "No aplica" en las etapas 5 a 7 y sí en las demás (%j)', async ({ asignaciones, pasos }) => {
+    const { wrapper } = await abrir('asesor', { asignaciones, retroactivaActual: true })
+    await todas(wrapper)
+    const opciones = () => Array.from(document.body.querySelectorAll<HTMLOptionElement>('[role="dialog"] select[name="estatus_id"] option')).map(o => o.textContent?.trim())
+    for (const [paso, ofrece] of [...pasos.map(paso => [paso, false] as const), [8, true] as const]) {
+      await vi.waitFor(() => expect(cambio(wrapper, paso, 'fila').attributes('disabled')).toBeUndefined())
+      await cambio(wrapper, paso, 'fila').trigger('click')
+      await vi.waitFor(() => expect(enDocumento('[role="dialog"] select[name="estatus_id"]'), `paso ${paso}`).not.toBeNull())
+      expect(opciones().includes('No aplica'), `paso ${paso}`).toBe(ofrece)
+      expect(opciones()).toContain('Bloqueado')
+      await cerrarDialogo('Cancelar')
+    }
+  })
+
   it('revalida antes de abrir, bloquea temporalmente los tres botones y evita consultas duplicadas', async () => {
     let responder!: (respuesta: unknown) => void
     const { wrapper, fetchMock } = await abrir('asesor', {

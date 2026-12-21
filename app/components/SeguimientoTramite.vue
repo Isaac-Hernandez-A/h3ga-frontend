@@ -5,7 +5,7 @@ import type { Usuario } from '~/types/usuario'
 import type { ModalidadBackend } from '~/types/modalidades-api'
 import { useModalidadesApi } from '~/composables/useModalidadesApi'
 import { proximaCita, horaCorta } from '~/utils/citas'
-import { claseEstatus, esEtapaActual } from '~/utils/etapas'
+import { claseEstatus, ESTATUS_ID, esEtapaActual } from '~/utils/etapas'
 import { diasHasta, formatearFechaCorta, formatearFechaHora, textoDias } from '~/utils/fechas'
 import { puede } from '~/utils/permisos'
 
@@ -38,6 +38,10 @@ const modalidadPorPaso: Partial<Record<number, ModalidadBackend>> = {
   6: 'modalidad_40',
   7: 'modalidad_40_retroactiva',
 }
+// El PATCH de Modalidades rechaza "No aplica" (400); en las etapas 5 a 7 no se ofrece.
+const estatusParaCambio = computed(() => etapaACambiar.value && modalidadPorPaso[etapaACambiar.value.numero_paso]
+  ? props.estatus.filter(e => e.id !== ESTATUS_ID.noAplica)
+  : props.estatus)
 const modalidadesAsignadas = ref<ModalidadBackend[]>([])
 const estadoAsignaciones = ref<'pendiente' | 'correcta' | 'error'>('pendiente')
 let solicitudAsignaciones = 0
@@ -462,7 +466,7 @@ const clasePestana = (activa: boolean) => [
           :key="etapaACambiar.id"
           :cliente-id="clienteId"
           :etapa="etapaACambiar"
-          :estatus="estatus"
+          :estatus="estatusParaCambio"
           @cambiado="alCambiar"
           @recargar="emit('actualizar')"
           @cancelar="cambioAbierto = false"
