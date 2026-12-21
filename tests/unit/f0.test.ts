@@ -533,6 +533,49 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
       expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(0)
     })
 
+    it('sin objetivo del cliente no envía ninguna petición, avisa bajo el selector, marca el campo y le da el foco', async () => {
+      const { wrapper, fetchMock } = await abrir(3, { cliente: { ...CLIENTE, objetivo_cliente: '' } as typeof CLIENTE })
+      const selector = campo(wrapper, 'objetivo_cliente')
+      const foco = vi.spyOn(selector.element as HTMLElement, 'focus')
+      const antes = fetchMock.mock.calls.length
+      await clic(wrapper, 'continuar')
+      expect(fetchMock.mock.calls.length).toBe(antes)
+      const aviso = wrapper.find('#objetivo-cliente-error')
+      expect(aviso.text()).toBe('Selecciona el objetivo del cliente para continuar.')
+      expect(selector.attributes('aria-invalid')).toBe('true')
+      expect(selector.attributes('aria-describedby')).toBe('objetivo-cliente-error')
+      expect(foco).toHaveBeenCalled()
+      expect(wrapper.text()).not.toMatch(/must be one of|objetivo_cliente/)
+      await selector.setValue('pensionarse_asap')
+      expect(wrapper.find('#objetivo-cliente-error').exists()).toBe(false)
+      expect(selector.attributes('aria-invalid')).toBeUndefined()
+    })
+
+    it('traduce un 400 del backend: nunca muestra el texto crudo en inglés ni el nombre del campo', async () => {
+      const { wrapper } = await abrir(3, { rechazaPatch: { status: 400, cuerpo: { message: ['objetivo_cliente must be one of the following values: pensionarse_asap, mejorar_monto_pension, negativa_pension'] } } })
+      await clic(wrapper, 'continuar')
+      expect(wrapper.find('[role="alert"]').text()).toBe('Selecciona el objetivo del cliente para continuar.')
+      expect(wrapper.text()).not.toMatch(/must be|objetivo_cliente|operaciones pudieron completarse/)
+    })
+
+    it('un 400 desconocido muestra el mensaje genérico en español', async () => {
+      const { wrapper } = await abrir(3, { rechazaPatch: { status: 400, cuerpo: { message: ['campo_raro should not exist'] } } })
+      await clic(wrapper, 'continuar')
+      expect(wrapper.find('[role="alert"]').text()).toBe('No se pudo guardar el diagnóstico. Revisa los datos e inténtalo de nuevo.')
+    })
+
+    it('si el guardado queda a medias lo dice con claridad', async () => {
+      const { wrapper, fetchMock } = await abrir(3)
+      const original = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation((ruta, o) => ruta === `${base}/objetivos-especificos` && (o as Llamada[1]).method === 'PUT'
+        ? Promise.reject(errorHttp(400, { message: ['objetivo_ids must be an array'] }))
+        : original(ruta, o))
+      await clic(wrapper, 'continuar')
+      const texto = wrapper.find('[role="alert"]').text()
+      expect(texto).toContain('Ya se guardó el objetivo del cliente, pero no se pudo completar el resto.')
+      expect(texto).not.toMatch(/must be|objetivo_ids|operaciones pudieron completarse/)
+    })
+
     it('recupera cliente, objetivos y modalidades tras un 409 y bloquea las modalidades persistidas', async () => {
       const { wrapper, fetchMock } = await abrir(3, { conflictoAsignacion: ['modalidad_40'] })
       await campo(wrapper, 'objetivo-4').setValue(true)
