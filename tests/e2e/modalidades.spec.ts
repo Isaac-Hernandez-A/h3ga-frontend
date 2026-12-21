@@ -60,7 +60,7 @@ const agenda = {
   citas_imss: [],
 };
 
-function sesionGestion() {
+function sesionGestion(rol = "asesor") {
   const exp = Math.floor(Date.now() / 1000) + 3600;
   const token = `cabecera.${btoa(JSON.stringify({ exp })).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}.firma`;
   sessionStorage.setItem(
@@ -68,7 +68,7 @@ function sesionGestion() {
     JSON.stringify({
       token,
       expiraEn: exp * 1000,
-      usuario: { id: "usuario-e2e", nombre: "Asesor", rol: "asesor" },
+      usuario: { id: "usuario-e2e", nombre: "Asesor", rol },
     }),
   );
 }
@@ -444,4 +444,90 @@ test("documentos solo de lectura y diseño a 1440 y 1920 píxeles", async ({
       fullPage: true,
     });
   }
+});
+
+test("lista vacía y errores no muestran clientes ficticios", async ({ page }) => {
+  await simularApi(page);
+  await page.route("**/api/gestion/modalidades/clientes?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [],
+        pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+      }),
+    }),
+  );
+  await page.goto("/modalidades");
+  await expect(
+    page.getByText("No se encontraron clientes con esos filtros."),
+  ).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.route("**/api/gestion/modalidades/clientes?**", (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
+  );
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText(
+    "No se pudo consultar Modalidades.",
+  );
+  await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+test("asesor no ve un cliente denegado y auxiliar no accede", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await simularApi(page);
+  await page.route("**/api/gestion/modalidades/clientes/" + clienteId, (route) =>
+    route.fulfill({ status: 403, contentType: "application/json", body: "{}" }),
+  );
+  await page.goto("/modalidades/" + clienteId);
+  await expect(page.getByText("Acceso denegado a este cliente.")).toBeVisible();
+  const contexto = await browser.newContext({ baseURL });
+  await contexto.addInitScript(sesionGestion, "auxiliar");
+  await contexto.route("**/api/**", (route) =>
+    route.fulfill({ status: 404, json: { message: "Ruta sin simular" } }),
+  );
+  await contexto.route("**/api/avisos?**", (route) => route.fulfill({ json: [] }));
+  await contexto.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "usuario-e2e",
+        nombre: "Auxiliar",
+        apellido_paterno: "Prueba",
+        apellido_materno: null,
+        correo_electronico: "prueba@example.com",
+        rol_id: 2,
+        activo: true,
+        roles: { nombre: "auxiliar administrativo" },
+      }),
+    }),
+  );
+  const auxiliar = await contexto.newPage();
+  await auxiliar.goto("/modalidades");
+  await expect(auxiliar).toHaveURL(new URL("/", baseURL).toString());
+  await contexto.close();
+});
+
+test("sesión expirada y cliente inexistente muestran estados distintos", async ({
+  page,
+}) => {
+  await simularApi(page);
+  await page.route("**/api/gestion/modalidades/clientes?**", (route) =>
+    route.fulfill({ status: 401, contentType: "application/json", body: "{}" }),
+  );
+  await page.goto("/modalidades");
+  // Con la autenticación unificada, un 401 cierra la sesión y envía al inicio de sesión.
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("article")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("h3ga.sesion"))).toBeNull();
+  await page.route("**/api/gestion/modalidades/clientes/" + clienteId, (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
+  );
+  await page.addInitScript(sesionGestion);
+  await page.goto("/modalidades/" + clienteId);
+  await expect(page.getByText("Cliente no encontrado.")).toBeVisible();
 });
