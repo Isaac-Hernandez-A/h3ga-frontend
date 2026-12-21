@@ -1,22 +1,84 @@
 
 <script setup lang="ts">
 import type { ClienteBackend, SeguimientoBackend } from '~/types/modalidades-api'
-import { formatearFechaCorta } from '~/utils/fechas'
+import type { Cliente } from '~/types/cliente'
+import { edadDesde, formatearFechaCorta } from '~/utils/fechas'
 import { nombreCompletoModalidades, modalidadVista, etiquetaSeguimiento } from '~/utils/modalidades-api'
 import { nombresModalidad } from '~/components/modalidades/datos'
 
 const props = defineProps<{ cliente: ClienteBackend, seguimiento: SeguimientoBackend[], asesor: string }>()
 
 const pestana = ref<'datos' | 'fechas'>('datos')
+
+// Una sola petición: GET /ruta/clientes/:id (el backend la limita al alcance del asesor). Usa $fetch directo para que un
+// fallo no abra el aviso global de useApi: aquí solo se muestra un mensaje en línea con "Reintentar".
+const config = useRuntimeConfig()
+const sesion = useSessionStore()
+const detalle = ref<Cliente | null>(null)
+const errorPerfil = ref(false)
+let turnoPerfil = 0
+
+async function cargarDetalle() {
+  const turno = ++turnoPerfil
+  const id = props.cliente?.id
+  detalle.value = null
+  errorPerfil.value = false
+  if (!id) return
+  try {
+    const datos = await $fetch<Cliente>(`/ruta/clientes/${encodeURIComponent(id)}`, {
+      baseURL: config.public.apiBase,
+      headers: sesion.token ? { Authorization: `Bearer ${sesion.token}` } : {},
+      retry: 0,
+    })
+    if (turno === turnoPerfil) detalle.value = datos
+  }
+  catch {
+    if (turno === turnoPerfil) errorPerfil.value = true
+  }
+}
+
+watch(() => props.cliente?.id, cargarDetalle, { immediate: true })
+
+const noDisponible = (valor: string | number | null | undefined) => {
+  if (valor === null || valor === undefined) return 'No disponible'
+  const texto = String(valor).trim()
+  return texto ? texto : 'No disponible'
+}
+const OBJETIVOS: Record<string, string> = {
+  pensionarse_asap: 'Pensionarse lo antes posible',
+  mejorar_monto_pension: 'Mejorar el monto de la pensión',
+  negativa_pension: 'Resolver la negativa de pensión',
+}
+const telefono = computed(() => noDisponible(detalle.value?.telefono))
+const correo = computed(() => noDisponible(detalle.value?.correo_electronico))
+const domicilio = computed(() => {
+  const partes = [detalle.value?.domicilio, detalle.value?.estado].map(v => v?.trim()).filter(Boolean)
+  return partes.length ? partes.join(', ') : 'No disponible'
+})
+const fechaNacimiento = computed(() => detalle.value?.fecha_nacimiento ? formatearFechaCorta(detalle.value.fecha_nacimiento) : 'No disponible')
+const edad = computed(() => {
+  const valor = detalle.value?.fecha_nacimiento
+  if (!valor) return null
+  const n = edadDesde(valor)
+  return Number.isFinite(n) ? n : null
+})
+const whatsapp = computed(() => (detalle.value?.telefono ?? '').replace(/\D/g, '') || null)
+const objetivo = computed(() => {
+  const clave = detalle.value?.objetivo_cliente
+  return clave ? (OBJETIVOS[clave] ?? clave) : 'No disponible'
+})
+
+// AFORE y régimen solo vienen como id en esta respuesta y sus nombres exigen los catálogos: aquí no se piden.
 const perfil = computed(() => ({
   afore: props.cliente.afore?.nombre ?? null,
-  nss: props.cliente.nss,
-  curp: null, rfc: null, subdelegacion: null, ine: null,
+  nss: detalle.value?.nss ?? props.cliente.nss,
+  curp: detalle.value?.curp ?? null, rfc: detalle.value?.rfc ?? null,
+  subdelegacion: detalle.value?.subdelegacion_imss_probable ?? null, ine: detalle.value?.ine ?? null,
   primerAltaImss: null,
   regimen: props.cliente.regimen_principal?.nombre ?? null,
   ultimaBajaLaboral: null, ultimoPatron: null, vencimientoConservacion: null,
-  citaSubdelegacion: null, semanasRecuperar: null, semanasEfectivas: null,
-  semanasReconocidas: props.cliente.semanas_imss_reconocidas,
+  citaSubdelegacion: null, semanasRecuperar: detalle.value?.semanas_a_recuperar ?? null, semanasEfectivas: null,
+  semanasReconocidas: detalle.value?.semanas_imss_reconocidas ?? props.cliente.semanas_imss_reconocidas,
 }))
 
 const campos = computed(() => [
@@ -89,6 +151,11 @@ async function copiar(valor: string | null | undefined) {
       Datos del cliente
     </h2>
 
+    <p v-if="errorPerfil" data-perfil-error class="flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+      No se pudieron cargar los datos del cliente.
+      <UButton size="xs" color="neutral" variant="outline" @click="cargarDetalle">Reintentar</UButton>
+    </p>
+
     
     <div class="mt-5 rounded-xl bg-gradient-to-b from-marca-50 to-marca-200 p-5 shadow-md">
       <h3 class="text-center font-semibold text-profundo-900">
@@ -114,7 +181,7 @@ async function copiar(valor: string | null | undefined) {
               name="i-lucide-phone"
               class="mt-0.5 size-5 shrink-0 text-center text-profundo-500"
             />
-            <span>Teléfono: No disponible</span>
+            <span>Teléfono: {{ telefono }}</span>
           </p>
 
           <p class="flex items-start gap-2 break-all">
@@ -122,7 +189,7 @@ async function copiar(valor: string | null | undefined) {
               name="i-lucide-mail"
               class="mt-0.5 size-5 shrink-0 text-profundo-500"
             />
-            <span>Correo: No disponible</span>
+            <span>Correo: {{ correo }}</span>
           </p>
 
           <p class="flex items-start gap-2">
@@ -130,7 +197,7 @@ async function copiar(valor: string | null | undefined) {
               name="i-lucide-map-pin"
               class="mt-0.5 size-5 shrink-0 text-profundo-500"
             />
-            <span class="wrap-break-words min-w-0" >Domicilio: No disponible</span>
+            <span class="wrap-break-words min-w-0" >Domicilio: {{ domicilio }}</span>
           </p>
 
           <p class="flex items-start gap-2">
@@ -138,7 +205,7 @@ async function copiar(valor: string | null | undefined) {
               name="i-lucide-calendar-days"
               class="mt-0.5 size-5 shrink-0 text-profundo-500"
             />
-            <span>Fecha de nacimiento: No disponible</span>
+            <span>Fecha de nacimiento: {{ fechaNacimiento }}</span>
           </p>
 
           <!-- WhatsApp -->
@@ -149,7 +216,7 @@ async function copiar(valor: string | null | undefined) {
     name="i-simple-icons-whatsapp"
     class="size-5 shrink-0"
   />
-  <span>WhatsApp: No disponible</span>
+  <span>WhatsApp: {{ whatsapp ?? 'No disponible' }}</span>
 </div>
         </div>
 
@@ -159,7 +226,7 @@ async function copiar(valor: string | null | undefined) {
             class="size-32 text-profundo-500"
           />
 
-          <p class="font-semibold">Edad: No disponible</p>
+          <p class="font-semibold">{{ edad != null ? `${edad} años` : 'Edad: No disponible' }}</p>
         </div>
       </div>
 
@@ -184,7 +251,7 @@ async function copiar(valor: string | null | undefined) {
         <p class="text-sm text-neutral-600">Objetivo del cliente</p>
       </div>
     <p class="mt-1 font-bold text-profundo-700">
-      No disponible
+      {{ objetivo }}
     </p>
     </div>
 
