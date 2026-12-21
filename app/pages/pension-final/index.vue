@@ -67,7 +67,7 @@ const indicadoresVista = computed<IndicadorVista[]>(() => {
       icono: "i-lucide-clock-3",
       tono: "bg-amber-100",
     },
-    // Sin correspondencia backend verificada para "Por iniciar" (backend expone etapas_en_proceso; no se inventa equivalencia).
+    // "Por iniciar" viene de etapas_por_iniciar de GET /gestion/proceso-final/indicadores.
     {
       key: "por_iniciar",
       label: "Por iniciar",

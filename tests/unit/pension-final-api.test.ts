@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   adaptarClienteDetalle,
+  adaptarClienteFinalDetalle,
   adaptarClienteListado,
   adaptarCobranza,
   adaptarCompromiso,
@@ -168,6 +169,47 @@ expect(ui.regimen).toBe('IMSS Ley 73')
 expect(ui.fasesActivas).toEqual([])
 expect(ui.etapas[0].faseId).toBe('solicitud')
 expect(ui.etapas[0].fechaCompromisoVisible).toBe('20/12/2026')
+  })
+
+  it('el perfil lista como etapas actuales solo las fases asignadas', () => {
+    const etapa = (paso: number) => ({
+      id: `e${paso}`,
+      cliente_id: 'c1',
+      estatus_id: 2,
+      avance_porcentaje: 10,
+      accion_a_realizar: null,
+      fecha_compromiso: null,
+      fecha_completada: null,
+      reactivado_en: null,
+      motivo_rechazo: null,
+      actualizado_el: '2026-12-16T00:00:00.000Z',
+      etapas_proceso: { id: paso, numero_paso: paso, nombre: `Paso ${paso}` },
+      estatus_tramite: { id: 2, nombre: 'Por iniciar', categoria: 'por_iniciar' },
+      documentos: [],
+      pension_final_datos_tramite: null,
+    })
+    const detalle: ProcesoFinalClienteDetalleApi = {
+      id: 'c1',
+      nombre: 'Ana',
+      apellido_paterno: 'Perez',
+      apellido_materno: null,
+      afore: null,
+      regimen_principal: null,
+      // Solo IMSS (paso 8) está asignada; AFORE (9) y SAR 92 (10) existen pero no se asignaron.
+      fases_activas: [{ id: 'f8', numero_paso: 8, nombre: 'IMSS', estatus: 'Por iniciar' }] as never,
+      etapas: [8, 9, 10, 11].map(etapa),
+      compromisos: [],
+    }
+    const ui = adaptarClienteFinalDetalle({
+      clientePersona: null,
+      detalle: adaptarClienteDetalle(detalle),
+      objetivosNombres: [],
+      datosInstitucionales: null,
+      historialLaboral: null,
+      asesorNombre: null,
+    })
+    expect(ui.etapasActuales.map(e => e.numero_paso)).toEqual([8, 11])
+    expect(ui.fases.map(f => f.id)).toEqual(['imss', 'solicitud'])
   })
 
   it('adapta documentos y conserva ids/metadatos', () => {

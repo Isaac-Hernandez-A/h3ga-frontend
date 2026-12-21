@@ -666,8 +666,8 @@ export function adaptarClienteFinalDetalle(params: {
 
   const fasesActivas = detalle.fasesActivas;
 
-const fases = etapasPf
-  .filter((e) => {
+// Etapas asignadas: F8–F10 solo si la fase está activa; F11–F14 salvo «No aplica».
+const etapasAsignadas = etapasPf.filter((e) => {
     if (e.numeroPaso >= 8 && e.numeroPaso <= 10) {
       return (
         !!e.faseId &&
@@ -676,7 +676,9 @@ const fases = etapasPf
     }
 
     return !e.estatus.noAplica;
-  })
+  });
+
+const fases = etapasAsignadas
   .map(adaptarEtapaAFaseFinal)
   .filter((f): f is FaseFinal => !!f);
 
@@ -712,7 +714,7 @@ const fases = etapasPf
     nacimiento: fechaIsoAVisible(clientePersona?.fecha_nacimiento) ?? "",
     nacimientoIso: fechaIsoACivil(clientePersona?.fecha_nacimiento) ?? "",
     objetivo,
-    etapasActuales: etapasPf.map((e) => ({
+    etapasActuales: etapasAsignadas.map((e) => ({
       numero_paso: e.numeroPaso,
       nombre: e.nombre,
       estado: e.estatus.etiquetaBackend || e.estatus.estadoVisual || "No disponible",
