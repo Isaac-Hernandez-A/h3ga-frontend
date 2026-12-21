@@ -100,6 +100,34 @@ export function fechaIsoACivil(valor: string | null | undefined): string {
   return `${y}-${mo}-${da}`;
 }
 
+const formatoCancun = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Cancun",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/**
+ * Día civil (AAAA-MM-DD) de un INSTANTE (timestamp UTC de la base) en America/Cancun.
+ * Solo para campos con hora (ultima_actualizacion, fecha_carga, fecha_registro...).
+ * Las fechas civiles (fecha_ingreso, fecha_compromiso...) siguen usando fechaIsoACivil.
+ */
+export function instanteACivilCancun(valor: string | null | undefined): string {
+  if (valor == null || valor === "") return "";
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return "";
+  return formatoCancun.format(d);
+}
+
+export function instanteAVisibleCancun(
+  valor: string | null | undefined,
+): string | null {
+  const civil = instanteACivilCancun(valor);
+  if (!civil) return null;
+  const [y, m, d] = civil.split("-");
+  return `${d}/${m}/${y}`;
+}
+
 export function fechaIsoAVisible(
   valor: string | null | undefined,
 ): string | null {
@@ -349,7 +377,7 @@ export function adaptarDocumento(
     tipo: d.tipo_documento?.nombre ?? "No disponible",
     tipoId: d.tipo_documento_id,
     creado: d.fecha_carga ?? null,
-    creadoVisible: fechaIsoAVisible(d.fecha_carga),
+    creadoVisible: instanteAVisibleCancun(d.fecha_carga),
     etapaTramiteId: d.etapa_tramite_id ?? d.fase?.id ?? null,
     clienteId: d.cliente_id ?? "",
     nombreArchivoOriginal: d.nombre_archivo_original ?? null,
@@ -392,7 +420,7 @@ export function adaptarClienteListado(
     fechaIngreso: cliente.fecha_ingreso,
     fechaIngresoVisible: fechaIsoAVisible(cliente.fecha_ingreso),
     ultimaActualizacion: cliente.ultima_actualizacion ?? null,
-    ultimaActualizacionVisible: fechaIsoAVisible(cliente.ultima_actualizacion),
+    ultimaActualizacionVisible: instanteAVisibleCancun(cliente.ultima_actualizacion),
     estado: cliente.estado,
     etapasAplicables: cliente.etapas_aplicables,
     etapasCompletadas: cliente.etapas_completadas,
@@ -653,8 +681,12 @@ const fases = etapasPf
     ingreso: fechaIsoAVisible(clientePersona?.fecha_ingreso) ?? "",
     actualizado: fechaIsoAVisible(
       detalle.etapas
-        .map((e) => e.fechaCompletada || e.fechaCompromiso)
-        .filter((v): v is string => !!v)
+        .map((e) =>
+          e.fechaCompletada
+            ? instanteACivilCancun(e.fechaCompletada)
+            : fechaIsoACivil(e.fechaCompromiso),
+        )
+        .filter((v) => !!v)
         .sort()
         .at(-1),
     ) ?? "",
@@ -836,7 +868,7 @@ export function adaptarPagoCobranza(
     id: pago.id,
     fecha_pago:
       fechaIsoAVisible(pago.fecha_pago) ??
-      fechaIsoAVisible(pago.fecha_registro) ??
+      instanteAVisibleCancun(pago.fecha_registro) ??
       "No disponible",
     contrato_folio: pago.contrato?.folio ?? "Sin folio",
     monto: decimalANumero(pago.monto) ?? 0,

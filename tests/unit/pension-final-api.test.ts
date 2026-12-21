@@ -10,6 +10,8 @@ import {
   construirRutasProcesoFinal,
   esEtapaNoAplicable,
   fechaIsoAVisible,
+  instanteAVisibleCancun,
+  instanteACivilCancun,
   fechaVisibleAIso,
   filtrarEtapasAplicables,
   mapearEstadoEtapa,
@@ -74,6 +76,33 @@ describe('pension-final-api utils', () => {
     expect(fechaVisibleAIso(null)).toBeNull()
     expect(fechaVisibleAIso('31/02/2026')).toBeUndefined()
     expect(fechaVisibleAIso('2026-12-16')).toBeUndefined()
+  })
+
+  it('convierte instantes UTC a día civil de America/Cancun', () => {
+    expect(instanteAVisibleCancun('2026-12-21T03:30:00.000Z')).toBe('20/12/2026')
+    expect(instanteACivilCancun('2026-12-21T03:30:00.000Z')).toBe('2026-12-20')
+    expect(instanteAVisibleCancun('2026-12-21T05:00:00.000Z')).toBe('21/12/2026')
+    expect(instanteAVisibleCancun('2026-12-21T04:59:59.000Z')).toBe('20/12/2026')
+    expect(instanteAVisibleCancun(null)).toBeNull()
+    expect(instanteAVisibleCancun('basura')).toBeNull()
+  })
+
+  it('usa Cancún en ultima_actualizacion y fecha_carga, no en fechas civiles', () => {
+    const cliente = adaptarClienteListado({
+      cliente_id: 'c1',
+      nombre: 'Ana Perez',
+      fases_activas: [],
+      fecha_ingreso: '2026-12-21T00:00:00.000Z',
+      ultima_actualizacion: '2026-12-21T03:30:00.000Z',
+      estado: null,
+      etapas_aplicables: 5,
+      etapas_completadas: 2,
+      avance_porcentaje: null,
+      proximo_compromiso: '2026-12-21T00:00:00.000Z',
+    })
+    expect(cliente.ultimaActualizacionVisible).toBe('20/12/2026')
+    expect(cliente.fechaIngresoVisible).toBe('21/12/2026')
+    expect(cliente.proximoCompromisoVisible).toBe('21/12/2026')
   })
 
   it('adapta cliente listado/detalle preservando nulos y sin inventar campos', () => {
