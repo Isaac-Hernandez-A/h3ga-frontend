@@ -45,6 +45,15 @@ const estadoGeneralPendiente = ref(false);
 const detallesPendientes = ref<ModalidadId[]>([]);
 const sincronizando = ref(false);
 const toast = useToast();
+
+// El backend explica el conflicto (cliente pausado, retiro o sustitución de modalidades, etc.).
+// Solo si no manda mensaje se usa el texto genérico.
+function mensajeConflicto(mensaje: string | undefined): string {
+  const texto = mensaje?.trim();
+  return texto && !/^Error \d{3}$/.test(texto)
+    ? texto
+    : "El seguimiento cambió o contiene datos inconsistentes.";
+}
 const modalSubir = ref(false);
 const modalidadSubida = ref<ModalidadId>("m10");
 
@@ -366,7 +375,7 @@ async function actualizarModalidad(
                 401: "Sesión expirada. Inicia sesión nuevamente.",
                 403: "Acceso denegado.",
                 404: "La modalidad ya no está disponible.",
-                409: "El seguimiento cambió o contiene datos inconsistentes.",
+                409: mensajeConflicto(e.message),
                 0: "No se pudo conectar con Gestión.",
               } as Record<number, string>
             )[e.status] ?? "No se pudieron guardar los cambios.")

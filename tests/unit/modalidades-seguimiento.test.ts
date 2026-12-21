@@ -364,11 +364,32 @@ describe('Estatus y recuperación de Modalidades', () => {
     await selector(wrapper).setValue('6')
     await boton(wrapper, 'Guardar cambios').trigger('click')
     await flushPromises()
-    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se guardaron los cambios', color: 'error', description: status === 400 ? 'Error de seguimiento' : 'El seguimiento cambió o contiene datos inconsistentes.' }))
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se guardaron los cambios', color: 'error', description: 'Error de seguimiento' }))
     expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Cambios guardados' }))
     expect(mocks.get).toHaveBeenCalledTimes(lecturas)
     await boton(wrapper, 'Cancelar').trigger('click')
     expect((selector(wrapper).element as HTMLSelectElement).value).toBe('2')
     expect(wrapper.text()).not.toContain('Sincronización pendiente')
+  })
+})
+
+describe('Mensajes de conflicto (409) al guardar', () => {
+  async function guardarConConflicto(mensaje: string) {
+    mocks.patch.mockRejectedValueOnce(new ApiError(409, mensaje))
+    const wrapper = await abrir()
+    await abrirModalidad(wrapper)
+    await selector(wrapper).setValue('6')
+    await boton(wrapper, 'Guardar cambios').trigger('click')
+    await flushPromises()
+    return mocks.toast.mock.calls.map(([datos]) => datos).find(datos => datos.title === 'No se guardaron los cambios')
+  }
+  it.each([
+    'El cliente está pausado',
+    'Retirar o sustituir modalidades requiere una política aprobada',
+  ])('muestra el mensaje del backend: %s', async (mensaje) => {
+    expect((await guardarConConflicto(mensaje))?.description).toBe(mensaje)
+  })
+  it('usa el texto genérico solo si el backend no manda mensaje', async () => {
+    expect((await guardarConConflicto('Error 409'))?.description).toBe('El seguimiento cambió o contiene datos inconsistentes.')
   })
 })
