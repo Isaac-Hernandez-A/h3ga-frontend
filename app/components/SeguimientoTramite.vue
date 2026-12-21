@@ -2,8 +2,10 @@
 import type { Aviso } from '~/types/aviso'
 import type { DocumentoCliente, EstatusTramite, EtapaCliente, EtapasCliente, EventoAgenda } from '~/types/expediente'
 import type { Usuario } from '~/types/usuario'
+import type { ModalidadBackend } from '~/types/modalidades-api'
+import { useModalidadesApi } from '~/composables/useModalidadesApi'
 import { proximaCita, horaCorta } from '~/utils/citas'
-import { claseEstatus, esEtapaActual } from '~/utils/etapas'
+import { claseEstatus, ESTATUS_ID, esEtapaActual } from '~/utils/etapas'
 import { diasHasta, formatearFechaCorta, formatearFechaHora, textoDias } from '~/utils/fechas'
 import { puede } from '~/utils/permisos'
 
@@ -20,6 +22,7 @@ const emit = defineEmits<{ actualizar: [] }>()
 
 const sesion = useSessionStore()
 const toast = useToast()
+const modalidadesApi = useModalidadesApi()
 
 // Solo el Asesor cambia estatus y avance; los demás roles ven las etapas y su historial.
 const puedeCambiar = computed(() => (sesion.usuario ? puede(sesion.usuario.rol, 'etapas.cambiarEstatus') : false))
@@ -28,12 +31,101 @@ const etapaACambiar = ref<EtapaCliente | null>(null)
 const cambioAbierto = ref(false)
 const etapaHistorial = ref<EtapaCliente | null>(null)
 const historialAbierto = ref(false)
+const advertenciaAbierta = ref(false)
 
-function abrirCambio(etapa: EtapaCliente) {
+const modalidadPorPaso: Partial<Record<number, ModalidadBackend>> = {
+  5: 'modalidad_10',
+  6: 'modalidad_40',
+  7: 'modalidad_40_retroactiva',
+}
+// El PATCH de Modalidades rechaza "No aplica" (400); en las etapas 5 a 7 no se ofrece.
+const estatusParaCambio = computed(() => etapaACambiar.value && modalidadPorPaso[etapaACambiar.value.numero_paso]
+  ? props.estatus.filter(e => e.id !== ESTATUS_ID.noAplica)
+  : props.estatus)
+const modalidadesAsignadas = ref<ModalidadBackend[]>([])
+const estadoAsignaciones = ref<'pendiente' | 'correcta' | 'error'>('pendiente')
+let solicitudAsignaciones = 0
+let solicitudApertura = 0
+
+async function consultarAsignaciones() {
+  const id = props.clienteId
+  const solicitud = ++solicitudAsignaciones
+  estadoAsignaciones.value = 'pendiente'
+  try {
+    const aplicacion = await modalidadesApi.asignaciones(id)
+    if (solicitud !== solicitudAsignaciones || id !== props.clienteId) return false
+    if (aplicacion !== null && (
+      aplicacion?.cliente_id !== id
+      || !Array.isArray(aplicacion.modalidades)
+      || aplicacion.modalidades.some(item => !item || !Object.values(modalidadPorPaso).includes(item.modalidad))
+    )) {
+      throw new Error('Respuesta de asignaciones inválida.')
+    }
+    const asignadas = aplicacion === null ? [] : aplicacion.modalidades.map(item => item.modalidad)
+    if (new Set(asignadas).size !== asignadas.length || asignadas.length > 2 || (asignadas.includes('modalidad_10') && asignadas.includes('modalidad_40'))) {
+      throw new Error('Asignación de modalidades inconsistente.')
+    }
+    modalidadesAsignadas.value = asignadas
+    estadoAsignaciones.value = 'correcta'
+    return true
+  }
+  catch {
+    if (solicitud === solicitudAsignaciones && id === props.clienteId) estadoAsignaciones.value = 'error'
+    return false
+  }
+}
+
+watch([() => props.clienteId, puedeCambiar], ([id, permitido]) => {
+  solicitudAsignaciones++
+  solicitudApertura++
+  cambioAbierto.value = false
+  etapaACambiar.value = null
+  advertenciaAbierta.value = false
+  historialAbierto.value = false
+  etapaHistorial.value = null
+  modalidadesAsignadas.value = []
+  estadoAsignaciones.value = 'pendiente'
+  if (id && permitido) void consultarAsignaciones()
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  solicitudAsignaciones++
+  solicitudApertura++
+})
+
+function motivoCambioDeshabilitado(etapa: EtapaCliente) {
+  const modalidad = modalidadPorPaso[etapa.numero_paso]
+  if (!modalidad) return undefined
+  if (estadoAsignaciones.value === 'pendiente') return 'Verificando las modalidades asignadas.'
+  if (estadoAsignaciones.value === 'error') return 'No se pudieron verificar las modalidades asignadas.'
+  if (modalidadesAsignadas.value.length && !modalidadesAsignadas.value.includes(modalidad)) return 'Esta modalidad no está asignada al cliente.'
+  return undefined
+}
+
+function reintentarAsignaciones() {
+  if (puedeCambiar.value && estadoAsignaciones.value === 'error') void consultarAsignaciones()
+}
+
+async function abrirCambio(etapa: EtapaCliente) {
+  if (!puedeCambiar.value || cambioAbierto.value || advertenciaAbierta.value || motivoCambioDeshabilitado(etapa)) return
+  const apertura = ++solicitudApertura
+  const modalidad = modalidadPorPaso[etapa.numero_paso]
+  if (modalidad) {
+    if (!await consultarAsignaciones() || apertura !== solicitudApertura || !puedeCambiar.value) return
+    if (!modalidadesAsignadas.value.length) {
+      advertenciaAbierta.value = true
+      return
+    }
+    if (!modalidadesAsignadas.value.includes(modalidad)) return
+    const actual = lista.value.find(item => item.id === etapa.id && item.numero_paso === etapa.numero_paso)
+    if (!actual) return
+    etapa = actual
+  }
   etapaACambiar.value = etapa
   cambioAbierto.value = true
 }
 function abrirHistorial(etapa: EtapaCliente) {
+  solicitudApertura++
   etapaHistorial.value = etapa
   historialAbierto.value = true
 }
@@ -91,6 +183,14 @@ const clasePestana = (activa: boolean) => [
     </p>
 
     <template v-else>
+      <div
+        v-if="puedeCambiar && estadoAsignaciones === 'error'"
+        role="alert"
+        class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-3 text-sm text-neutral-600"
+      >
+        <span>No se pudieron verificar las modalidades asignadas. Inténtalo nuevamente.</span>
+        <UButton color="neutral" variant="outline" size="sm" @click="reintentarAsignaciones">Reintentar</UButton>
+      </div>
       <div
         role="tablist"
         class="mt-4 flex border-b border-neutral-200"
@@ -154,6 +254,7 @@ const clasePestana = (activa: boolean) => [
             v-for="etapa in actuales"
             :key="etapa.id"
             data-etapa-card
+            :data-numero-paso="etapa.numero_paso"
             class="rounded-xl border border-neutral-200 p-5"
           >
             <div class="flex items-center justify-between gap-2">
@@ -209,6 +310,9 @@ const clasePestana = (activa: boolean) => [
                 size="sm"
                 icon="i-lucide-refresh-cw"
                 data-accion="cambiar-estatus"
+                :disabled="!!motivoCambioDeshabilitado(etapa)"
+                :aria-description="motivoCambioDeshabilitado(etapa)"
+                :title="motivoCambioDeshabilitado(etapa)"
                 class="bg-acento-500 font-medium text-profundo-900 hover:bg-acento-400"
                 @click="abrirCambio(etapa)"
               >
@@ -313,6 +417,7 @@ const clasePestana = (activa: boolean) => [
           v-for="etapa in lista"
           :key="etapa.id"
           data-etapa-fila
+          :data-numero-paso="etapa.numero_paso"
           class="flex items-center gap-4 px-4 py-3"
         >
           <span class="w-8 shrink-0 text-center font-semibold text-neutral-500">{{ etapa.numero_paso }}</span>
@@ -331,6 +436,9 @@ const clasePestana = (activa: boolean) => [
               icon="i-lucide-refresh-cw"
               data-accion="cambiar-estatus"
               :aria-label="`Cambiar estatus de ${etapa.nombre}`"
+              :disabled="!!motivoCambioDeshabilitado(etapa)"
+              :aria-description="motivoCambioDeshabilitado(etapa)"
+              :title="motivoCambioDeshabilitado(etapa)"
               @click="abrirCambio(etapa)"
             />
             <UButton
@@ -358,13 +466,39 @@ const clasePestana = (activa: boolean) => [
           :key="etapaACambiar.id"
           :cliente-id="clienteId"
           :etapa="etapaACambiar"
-          :estatus="estatus"
+          :estatus="estatusParaCambio"
           @cambiado="alCambiar"
           @recargar="emit('actualizar')"
           @cancelar="cambioAbierto = false"
         />
       </template>
     </UModal>
+
+    <UModal
+  v-model:open="advertenciaAbierta"
+  title="Asignación de modalidad pendiente"
+  description="Para iniciar el seguimiento de esta modalidad, primero debes completar la selección de modalidades en los objetivos específicos del diagnóstico inicial (F0) y guardar los cambios."
+>
+  <template #title>
+    <div class="flex items-center gap-2">
+      <UIcon
+        name="i-lucide-circle-alert"
+        mode="svg"
+        class="size-6 shrink-0 text-amber-500"
+      />
+      <span>Asignación de modalidad pendiente</span>
+    </div>
+  </template>
+
+  <template #footer>
+    <UButton
+      class="bg-profundo-500 hover:bg-profundo-400 active:bg-profundo-600 transition-colors"
+      @click="advertenciaAbierta = false"
+    >
+      Entendido
+    </UButton>
+  </template>
+</UModal>
 
     <UModal
       v-model:open="historialAbierto"

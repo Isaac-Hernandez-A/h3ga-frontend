@@ -8,6 +8,7 @@ import { useObjetivos } from '~/composables/useObjetivos'
 import { useCorrecciones } from '~/composables/useCorrecciones'
 import { edadDesde, formatearFechaCorta } from '~/utils/fechas'
 import type { Rol } from '~/types/sesion'
+import type { ModalidadBackend } from '~/types/modalidades-api'
 import { SESION_API, errorHttp, stubFetch } from './ayudas'
 import { AFORES, LEYES, REGIMENES, USUARIOS_SUPERVISOR } from './clientes-datos'
 import { CLIENTE, DOCUMENTOS, ESTATUS, RESPUESTA_ETAPAS, TIPOS_DOCUMENTO as TIPOS_BASE } from './expediente-datos'
@@ -56,6 +57,10 @@ interface Opciones {
   correcciones?: unknown[]
   rechazaCorrecciones?: number
   objetivosMarcados?: { cliente_id: string, objetivo_id: number }[]
+  modalidadesAsignadas?: ModalidadBackend[]
+  respuestaAsignaciones?: unknown
+  rechazaConsultaAsignaciones?: number
+  conflictoAsignacion?: ModalidadBackend[]
   documentos?: unknown[]
   rechazaPatch?: { status: number, cuerpo: unknown }
   avance?: number
@@ -66,13 +71,22 @@ function api(opciones: Opciones = {}) {
   const { rol = 'asesor', cliente = CLIENTE, historial, issste, correcciones = [], rechazaCorrecciones, objetivosMarcados = [], documentos = DOCUMENTOS, rechazaPatch, avance, pdf409 = false } = opciones
   const etapasRespuesta = avance === undefined ? RESPUESTA_ETAPAS : { ...RESPUESTA_ETAPAS, etapas: RESPUESTA_ETAPAS.etapas.map(e => (e.numero_paso === 0 ? { ...e, avance_porcentaje: avance } : e)) }
   const lista = correcciones.map(c => ({ ...(c as object) })) as Record<string, unknown>[]
+  let clienteGuardado = cliente
+  let marcadosGuardados = [...objetivosMarcados]
+  let modalidades = [...(opciones.modalidadesAsignadas ?? [])]
+  let conflictoAsignacion = opciones.conflictoAsignacion
+  let tieneDiagnostico = modalidades.length > 0
   const mock = stubFetch((ruta, o) => {
     const r = ruta as string
     const { method, body } = o as Llamada[1]
     const base = `/clientes/${CLIENTE.id}`
     if (r === '/ruta/auth/login') return Promise.resolve({ ...SESION_API, usuario: { ...SESION_API.usuario, rol } })
-    if (r === rutaCliente && method === 'GET') return Promise.resolve(cliente)
-    if (r === rutaCliente && method === 'PATCH') return rechazaPatch ? Promise.reject(errorHttp(rechazaPatch.status, rechazaPatch.cuerpo)) : Promise.resolve({ ...(cliente as object), ...body })
+    if (r === rutaCliente && method === 'GET') return Promise.resolve(clienteGuardado)
+    if (r === rutaCliente && method === 'PATCH') {
+      if (rechazaPatch) return Promise.reject(errorHttp(rechazaPatch.status, rechazaPatch.cuerpo))
+      clienteGuardado = { ...(clienteGuardado as object), ...body }
+      return Promise.resolve(clienteGuardado)
+    }
     if (r === `${base}/etapas`) return Promise.resolve(etapasRespuesta)
     if (r === `${base}/documentos`) return Promise.resolve(documentos)
     if (r === `${base}/historial-laboral` && method === 'GET') return Promise.resolve(historial)
@@ -91,8 +105,30 @@ function api(opciones: Opciones = {}) {
       const actual = lista.find(c => c.id === unaCorreccion[1])!
       return Promise.resolve(Object.assign(actual, body))
     }
-    if (r === `${base}/objetivos-especificos` && method === 'GET') return Promise.resolve(objetivosMarcados)
-    if (r === `${base}/objetivos-especificos` && method === 'PUT') return Promise.resolve((body!.objetivo_ids as number[]).map(id => ({ cliente_id: CLIENTE.id, objetivo_id: id })))
+    if (r === `${base}/objetivos-especificos` && method === 'GET') return Promise.resolve(marcadosGuardados)
+    if (r === `${base}/objetivos-especificos` && method === 'PUT') {
+      marcadosGuardados = (body!.objetivo_ids as number[]).map(id => ({ cliente_id: CLIENTE.id, objetivo_id: id }))
+      return Promise.resolve(marcadosGuardados)
+    }
+    if (r === rutaModalidades && method === 'GET') {
+      if (opciones.rechazaConsultaAsignaciones !== undefined) return Promise.reject(errorHttp(opciones.rechazaConsultaAsignaciones))
+      if (Object.hasOwn(opciones, 'respuestaAsignaciones')) return Promise.resolve(opciones.respuestaAsignaciones)
+      return Promise.resolve(modalidades.length ? { id: 'aplicacion-prueba', cliente_id: CLIENTE.id, modalidades: modalidades.map(modalidad => ({ modalidad })) } : null)
+    }
+    if (r === rutaModalidades && method === 'PUT') {
+      if (conflictoAsignacion) {
+        modalidades = conflictoAsignacion
+        conflictoAsignacion = undefined
+        return Promise.reject(errorHttp(409, { message: 'La asignación fue modificada por otro usuario.' }))
+      }
+      modalidades = body!.modalidades as ModalidadBackend[]
+      return Promise.resolve({ id: 'aplicacion-prueba', cliente_id: CLIENTE.id, modalidades: modalidades.map(modalidad => ({ modalidad })) })
+    }
+    if (r === `${base}/diagnostico` && method === 'GET') return Promise.resolve(tieneDiagnostico ? { id: 'diagnostico-prueba' } : undefined)
+    if (r === `${base}/diagnostico` && method === 'POST') {
+      tieneDiagnostico = true
+      return Promise.resolve({ id: 'diagnostico-prueba' })
+    }
     if (r === '/catalogos/objetivos-especificos') return Promise.resolve(OBJETIVOS)
     if (r === '/catalogos/tipos-documento') return Promise.resolve(TIPOS)
     if (r === '/catalogos/estatus') return Promise.resolve(ESTATUS)
@@ -124,8 +160,15 @@ const llamadas = (m: Awaited<ReturnType<typeof abrir>>['fetchMock'], metodo: str
 const base = `/clientes/${CLIENTE.id}`
 // El cliente en sí (GET y PATCH) va por /ruta/clientes; sus subrutas (etapas, documentos, correcciones…) siguen bajo /clientes.
 const rutaCliente = `/ruta/clientes/${CLIENTE.id}`
+const rutaModalidades = `/gestion/modalidades/clientes/${CLIENTE.id}/modalidades`
 type Pagina = Awaited<ReturnType<typeof abrir>>['wrapper']
 const campo = (w: Pagina, nombre: string) => w.find(`[name="${nombre}"]`)
+function intentarRetirar(w: Pagina, id: number) {
+  const input = campo(w, `objetivo-${id}`).element as HTMLInputElement
+  // Además de la protección del checkbox, comprueba el manejador ante un evento disparado por código.
+  input.checked = false
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+}
 const clic = async (w: Pagina, accion: string) => {
   await w.find(`button[data-accion="${accion}"]`).trigger('click')
   await flushPromises()
@@ -382,13 +425,155 @@ describe('Diagnóstico inicial F0 (wizard)', () => {
       expect(patch.body).toEqual({ objetivo_cliente: 'mejorar_monto_pension' })
     })
 
-    it('permite quitar todos los objetivos marcados (envía una lista vacía)', async () => {
-      const { wrapper, fetchMock } = await abrir(3, { objetivosMarcados: [{ cliente_id: CLIENTE.id, objetivo_id: 4 }] })
-      await wrapper.find('[name="objetivo-4"]').setValue(false)
+    it('conserva una modalidad persistida aunque no esté entre los objetivos marcados y permite retirar otros objetivos', async () => {
+      const { wrapper, fetchMock } = await abrir(3, { modalidadesAsignadas: ['modalidad_10'], objetivosMarcados: [{ cliente_id: CLIENTE.id, objetivo_id: 7 }] })
+      const m10 = campo(wrapper, 'objetivo-4')
+      expect(m10.attributes('disabled')).toBeDefined()
+      expect((m10.element as HTMLInputElement).checked).toBe(true)
+      intentarRetirar(wrapper, 4)
+      expect((m10.element as HTMLInputElement).checked).toBe(true)
+      await campo(wrapper, 'objetivo-7').setValue(false)
 
       await clic(wrapper, 'guardar')
 
+      expect(llamadas(fetchMock, 'PUT', `${base}/objetivos-especificos`)[0]![1].body).toEqual({ objetivo_ids: [4] })
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(0)
+    })
+
+    it('permite retirar una modalidad marcada que todavía no fue asignada', async () => {
+      const { wrapper, fetchMock } = await abrir(3, { objetivosMarcados: [{ cliente_id: CLIENTE.id, objetivo_id: 4 }] })
+      await campo(wrapper, 'objetivo-4').setValue(false)
+      await clic(wrapper, 'guardar')
       expect(llamadas(fetchMock, 'PUT', `${base}/objetivos-especificos`)[0]![1].body).toEqual({ objetivo_ids: [] })
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(0)
+    })
+
+    it.each(['', undefined])('interpreta la respuesta exitosa sin contenido (%s) como ausencia de asignaciones', async (respuestaAsignaciones) => {
+      const { wrapper, fetchMock } = await abrir(3, { respuestaAsignaciones })
+      const m10 = campo(wrapper, 'objetivo-4')
+      const m40 = campo(wrapper, 'objetivo-5')
+      expect(m10.attributes('disabled')).toBeUndefined()
+      expect(m40.attributes('disabled')).toBeUndefined()
+
+      await m10.setValue(true)
+      await clic(wrapper, 'guardar')
+
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)[0]![1].body).toEqual({ modalidades: ['modalidad_10'] })
+    })
+
+    it.each([
+      ['modalidad_10', 4],
+      ['modalidad_40', 5],
+    ] as const)('permite agregar M40R a %s, conserva ambas y rechaza sustituir la primera', async (modalidad, id) => {
+      const { wrapper, fetchMock } = await abrir(3, { modalidadesAsignadas: [modalidad] })
+      intentarRetirar(wrapper, id)
+      await campo(wrapper, 'objetivo-6').setValue(true)
+      await clic(wrapper, 'guardar')
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)[0]![1].body).toEqual({ modalidades: [modalidad, 'modalidad_40_retroactiva'] })
+      expect(llamadas(fetchMock, 'PUT', `${base}/objetivos-especificos`)[0]![1].body).toEqual({ objetivo_ids: [id, 6] })
+      expect(campo(wrapper, `objetivo-${id}`).attributes('disabled')).toBeDefined()
+      expect(campo(wrapper, 'objetivo-6').attributes('disabled')).toBeDefined()
+      intentarRetirar(wrapper, 6)
+      expect((campo(wrapper, 'objetivo-6').element as HTMLInputElement).checked).toBe(true)
+      await clic(wrapper, 'guardar')
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(1)
+    })
+
+    it('impide combinar M10 con M40 y seleccionar una tercera modalidad', async () => {
+      const { wrapper, fetchMock } = await abrir(3, { modalidadesAsignadas: ['modalidad_10'] })
+      await campo(wrapper, 'objetivo-5').setValue(true)
+      expect((campo(wrapper, 'objetivo-5').element as HTMLInputElement).checked).toBe(false)
+      expect(wrapper.text()).toContain('no pueden combinarse')
+      await campo(wrapper, 'objetivo-6').setValue(true)
+      await campo(wrapper, 'objetivo-5').setValue(true)
+      expect((campo(wrapper, 'objetivo-5').element as HTMLInputElement).checked).toBe(false)
+      expect(wrapper.text()).toContain('hasta dos modalidades')
+      await clic(wrapper, 'guardar')
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)[0]![1].body).toEqual({ modalidades: ['modalidad_10', 'modalidad_40_retroactiva'] })
+    })
+
+    it.each([403, 404, 500, 0])('impide cualquier guardado cuando la consulta de asignaciones falla (%i)', async (status) => {
+      const { wrapper, fetchMock } = await abrir(3, { rechazaConsultaAsignaciones: status })
+      expect(wrapper.text()).toContain('No se pudieron consultar las modalidades asignadas')
+      expect(campo(wrapper, 'objetivo-4').attributes('disabled')).toBeDefined()
+      await campo(wrapper, 'objetivo-2').setValue(true)
+      await clic(wrapper, 'guardar')
+      expect(llamadas(fetchMock, 'PATCH', rutaCliente)).toHaveLength(0)
+      expect(llamadas(fetchMock, 'PUT', `${base}/objetivos-especificos`)).toHaveLength(0)
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(0)
+    })
+
+    it('detecta una asignación concurrente antes de escribir y recupera la selección', async () => {
+      const { wrapper, fetchMock } = await abrir(3, { modalidadesAsignadas: ['modalidad_10'] })
+      const original = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation((ruta, o) => ruta === rutaModalidades && (o as Llamada[1]).method === 'GET'
+        ? Promise.resolve({ modalidades: [{ modalidad: 'modalidad_10' }, { modalidad: 'modalidad_40_retroactiva' }] })
+        : original(ruta, o))
+      await campo(wrapper, 'objetivo-2').setValue(true)
+      await clic(wrapper, 'guardar')
+      expect(wrapper.text()).toContain('Revisa la selección antes de guardar nuevamente')
+      expect(campo(wrapper, 'objetivo-6').attributes('disabled')).toBeDefined()
+      expect((campo(wrapper, 'objetivo-6').element as HTMLInputElement).checked).toBe(true)
+      expect(llamadas(fetchMock, 'PATCH', rutaCliente)).toHaveLength(0)
+      expect(llamadas(fetchMock, 'PUT', `${base}/objetivos-especificos`)).toHaveLength(0)
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(0)
+    })
+
+    it('comprueba el diagnóstico antes de cualquier escritura si se necesita asignar', async () => {
+      const { wrapper, fetchMock } = await abrir(3)
+      const original = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation((ruta, o) => ruta === `${base}/diagnostico` && (o as Llamada[1]).method === 'GET'
+        ? Promise.reject(errorHttp(500, { message: 'Diagnóstico no disponible' }))
+        : original(ruta, o))
+      await campo(wrapper, 'objetivo-4').setValue(true)
+      await clic(wrapper, 'guardar')
+      expect(wrapper.text()).toContain('Diagnóstico no disponible')
+      expect(llamadas(fetchMock, 'PATCH', rutaCliente)).toHaveLength(0)
+      expect(llamadas(fetchMock, 'PUT', `${base}/objetivos-especificos`)).toHaveLength(0)
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(0)
+    })
+
+    it('recupera cliente, objetivos y modalidades tras un 409 y bloquea las modalidades persistidas', async () => {
+      const { wrapper, fetchMock } = await abrir(3, { conflictoAsignacion: ['modalidad_40'] })
+      await campo(wrapper, 'objetivo-4').setValue(true)
+      await campo(wrapper, 'objetivo_cliente').setValue('mejorar_monto_pension')
+      await clic(wrapper, 'guardar')
+      expect(wrapper.text()).toContain('Conflicto (409)')
+      expect(wrapper.text()).toContain('Se recuperó el estado guardado')
+      expect(llamadas(fetchMock, 'GET', rutaModalidades)).toHaveLength(3)
+      expect(llamadas(fetchMock, 'GET', `${base}/objetivos-especificos`)).toHaveLength(3)
+      expect((campo(wrapper, 'objetivo_cliente').element as HTMLSelectElement).value).toBe('mejorar_monto_pension')
+      expect(campo(wrapper, 'objetivo-5').attributes('disabled')).toBeDefined()
+      expect((campo(wrapper, 'objetivo-5').element as HTMLInputElement).checked).toBe(true)
+      expect(campo(wrapper, 'objetivo-4').attributes('disabled')).toBeUndefined()
+      // El PUT de objetivos sí se confirmó antes del conflicto. Se puede corregir su selección.
+      await campo(wrapper, 'objetivo-4').setValue(false)
+      await campo(wrapper, 'objetivo-6').setValue(true)
+      await clic(wrapper, 'guardar')
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)[1]![1].body).toEqual({ modalidades: ['modalidad_40', 'modalidad_40_retroactiva'] })
+    })
+
+    it('impide reintentar escrituras si falla la recuperación posterior al conflicto', async () => {
+      const opciones: Opciones = { conflictoAsignacion: ['modalidad_40'] }
+      const { wrapper, fetchMock } = await abrir(3, opciones)
+      const original = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation((ruta, o) => {
+        if (ruta === rutaModalidades && (o as Llamada[1]).method === 'PUT') opciones.rechazaConsultaAsignaciones = 500
+        return original(ruta, o)
+      })
+      await campo(wrapper, 'objetivo-4').setValue(true)
+      await clic(wrapper, 'guardar')
+      expect(wrapper.text()).toContain('Conflicto (409)')
+      expect(wrapper.text()).toContain('No se pudo completar la verificación')
+      expect(campo(wrapper, 'objetivo-4').attributes('disabled')).toBeDefined()
+      await clic(wrapper, 'guardar')
+      expect(llamadas(fetchMock, 'PATCH', rutaCliente)).toHaveLength(1)
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(1)
+      opciones.rechazaConsultaAsignaciones = undefined
+      await clic(wrapper, 'guardar')
+      expect(wrapper.text()).toContain('Se recuperó el estado guardado')
+      expect(campo(wrapper, 'objetivo-5').attributes('disabled')).toBeDefined()
+      expect(llamadas(fetchMock, 'PUT', rutaModalidades)).toHaveLength(1)
     })
   })
 

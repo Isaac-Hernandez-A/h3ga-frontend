@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Cliente } from '~/types/cliente'
 import type { ObjetivoEspecifico } from '~/types/f0'
+import type { ModalidadBackend } from '~/types/modalidades-api'
 import { ApiError } from '~/utils/api-error'
 
 const props = defineProps<{ cliente: Cliente, catalogo: ObjetivoEspecifico[], marcados: number[] }>()
@@ -8,6 +9,15 @@ const emit = defineEmits<{ cliente: [cliente: Cliente], objetivos: [ids: number[
 
 const clientes = useClientes()
 const objetivos = useObjetivos(props.cliente.id)
+const diagnostico = useDiagnostico(props.cliente.id)
+const api = useApi()
+const modalidadesApi = useModalidadesApi()
+const guardando = ref(false)
+const rutaModalidades = `/gestion/modalidades/clientes/${encodeURIComponent(props.cliente.id)}/modalidades`
+const asignadas = ref<ModalidadBackend[]>([])
+const asignacionesDisponibles = ref(false)
+const consultandoAsignaciones = ref(true)
+const recuperacionPendiente = ref(false)
 
 const OBJETIVOS_CLIENTE = [
   { valor: 'pensionarse_asap', etiqueta: 'Pensionarse lo antes posible' },
@@ -19,30 +29,218 @@ const objetivoCliente = ref<string>(props.cliente.objetivo_cliente)
 const seleccion = ref(new Set<number>(props.marcados))
 const error = ref<string | null>(null)
 
+const MODALIDADES_POR_NOMBRE: Partial<Record<string, ModalidadBackend>> = {
+  'Modalidad 10': 'modalidad_10',
+  'Modalidad 40': 'modalidad_40',
+  'Modalidad 40 retroactiva': 'modalidad_40_retroactiva',
+}
+
+function obtenerModalidades(ids: Set<number>) {
+  return [...new Set(props.catalogo
+    .filter(objetivo => ids.has(objetivo.id))
+    .map(objetivo => MODALIDADES_POR_NOMBRE[objetivo.nombre])
+    .filter((modalidad): modalidad is ModalidadBackend => modalidad !== undefined))]
+}
+
+function conservarAsignadas(ids: number[]) {
+  const nuevas = new Set(ids)
+  for (const objetivo of props.catalogo) {
+    const modalidad = MODALIDADES_POR_NOMBRE[objetivo.nombre]
+    if (modalidad && asignadas.value.includes(modalidad)) nuevas.add(objetivo.id)
+  }
+  seleccion.value = nuevas
+}
+
+async function consultarAsignadas() {
+  try {
+    const aplicacion = await modalidadesApi.asignaciones(props.cliente.id)
+    if (aplicacion !== null && !Array.isArray(aplicacion.modalidades)) {
+      throw new Error('Respuesta de asignaciones inválida.')
+    }
+    asignadas.value = aplicacion === null ? [] : [...new Set(aplicacion.modalidades.map(item => item.modalidad))]
+    asignacionesDisponibles.value = true
+    conservarAsignadas([...seleccion.value])
+  }
+  catch (e) {
+    asignacionesDisponibles.value = false
+    throw e
+  }
+}
+
+onMounted(async () => {
+  try {
+    await consultarAsignadas()
+  }
+  catch {
+    error.value = 'No se pudieron consultar las modalidades asignadas. Vuelve a intentar guardar para verificar la asignación.'
+  }
+  finally {
+    consultandoAsignaciones.value = false
+  }
+})
+
+function mismosElementos<T>(a: T[], b: T[]) {
+  return a.length === b.length && a.every(item => b.includes(item))
+}
+
+function modalidadBloqueada(objetivo: ObjetivoEspecifico) {
+  const modalidad = MODALIDADES_POR_NOMBRE[objetivo.nombre]
+  return guardando.value || Boolean(modalidad && (!asignacionesDisponibles.value || asignadas.value.includes(modalidad)))
+}
+
+function validarModalidades(ids: Set<number>) {
+  const modalidades = obtenerModalidades(ids)
+  if (asignadas.value.some(modalidad => !modalidades.includes(modalidad))) {
+    return 'Debes conservar todas las modalidades asignadas.'
+  }
+  if (modalidades.length > 2) {
+    return 'Solo puedes seleccionar hasta dos modalidades.'
+  }
+
+  if (
+    modalidades.includes('modalidad_10') &&
+    modalidades.includes('modalidad_40')
+  ) {
+    return 'Modalidad 10 y Modalidad 40 no pueden combinarse.'
+  }
+
+  return null
+}
+
 function alternar(id: number, marcado: boolean) {
+  const objetivo = props.catalogo.find(item => item.id === id)
+  if (!objetivo || modalidadBloqueada(objetivo)) return
   const nueva = new Set(seleccion.value)
-  if (marcado) nueva.add(id)
-  else nueva.delete(id)
+
+  if (marcado) {
+    nueva.add(id)
+  } else {
+    nueva.delete(id)
+  }
+
+  const mensaje = MODALIDADES_POR_NOMBRE[objetivo.nombre] && marcado ? validarModalidades(nueva) : null
+
+  if (mensaje) {
+    error.value = mensaje
+    return
+  }
+
+  if (asignacionesDisponibles.value && !recuperacionPendiente.value) error.value = null
   seleccion.value = nueva
 }
 
-async function enviar(): Promise<boolean> {
-  error.value = null
-  try {
-    const ids = [...seleccion.value].sort((a, b) => a - b)
-    const actualizado = await clientes.actualizar(props.cliente.id, { objetivo_cliente: objetivoCliente.value as Cliente['objetivo_cliente'] })
-    await objetivos.reemplazar(ids)
-    emit('cliente', actualizado)
+function cambiarObjetivo(id: number, event: Event) {
+  const input = event.target as HTMLInputElement
+
+  alternar(id, input.checked)
+
+  input.checked = seleccion.value.has(id)
+}
+
+async function recuperarEstado() {
+  const [cliente, marcados, modalidades] = await Promise.allSettled([
+    clientes.obtener(props.cliente.id),
+    objetivos.marcados(),
+    consultarAsignadas(),
+  ])
+  if (cliente.status === 'fulfilled') {
+    objetivoCliente.value = cliente.value.objetivo_cliente
+    emit('cliente', cliente.value)
+  }
+  if (marcados.status === 'fulfilled') {
+    const ids = marcados.value.map(item => item.objetivo_id)
+    conservarAsignadas(ids)
     emit('objetivos', ids)
+  }
+  recuperacionPendiente.value = cliente.status === 'rejected' || marcados.status === 'rejected' || modalidades.status === 'rejected'
+  return !recuperacionPendiente.value
+}
+
+async function verificarAntesDeGuardar() {
+  const conocidas = asignacionesDisponibles.value
+  const anteriores = [...asignadas.value]
+  try {
+    await consultarAsignadas()
+  }
+  catch {
+    error.value = 'No se pudieron consultar las modalidades asignadas. No se guardaron cambios. Inténtalo nuevamente.'
+    return false
+  }
+  let actuales: number[]
+  try {
+    actuales = (await objetivos.marcados()).map(item => item.objetivo_id)
+  }
+  catch {
+    error.value = 'No se pudieron consultar los objetivos guardados. Inténtalo nuevamente.'
+    return false
+  }
+  if (!conocidas || !mismosElementos(anteriores, asignadas.value) || !mismosElementos(props.marcados, actuales)) {
+    conservarAsignadas(actuales)
+    emit('objetivos', actuales)
+    error.value = 'Se actualizaron las asignaciones y los objetivos guardados. Revisa la selección antes de guardar nuevamente.'
+    return false
+  }
+  error.value = validarModalidades(seleccion.value)
+  if (!props.catalogo.length) error.value = 'No se pudo consultar el catálogo de objetivos. Vuelve a abrir este paso.'
+  return !error.value
+}
+
+async function enviar(): Promise<boolean> {
+  if (guardando.value || consultandoAsignaciones.value) return false
+  guardando.value = true
+  let intentoGuardar = false
+  try {
+    if (recuperacionPendiente.value) {
+      error.value = await recuperarEstado()
+        ? 'Se recuperó el estado guardado. Revisa la selección antes de guardar nuevamente.'
+        : 'No se pudo recuperar el estado guardado. Inténtalo nuevamente.'
+      return false
+    }
+    if (!await verificarAntesDeGuardar()) return false
+
+    const ids = [...seleccion.value].sort((a, b) => a - b)
+    const modalidades = obtenerModalidades(seleccion.value)
+    const necesitaAsignar = !mismosElementos(modalidades, asignadas.value)
+    // Comprueba el diagnóstico antes de escribir. La secuencia de escrituras se conserva.
+    const crearDiagnostico = necesitaAsignar && !await diagnostico.obtener()
+
+    intentoGuardar = true
+    const actualizado = await clientes.actualizar(
+      props.cliente.id,
+      {
+        objetivo_cliente:
+          objetivoCliente.value as Cliente['objetivo_cliente'],
+      },
+    )
+    emit('cliente', actualizado)
+
+    await objetivos.reemplazar(ids)
+    emit('objetivos', ids)
+
+    if (necesitaAsignar) {
+      if (crearDiagnostico) await diagnostico.crear({})
+      await api.put(rutaModalidades, { modalidades })
+      asignadas.value = modalidades
+    }
     return true
   }
   catch (e) {
     if (!(e instanceof ApiError)) throw e
-    // Sin conexión: useApi ya mostró el aviso.
-    if (e.status !== 0) error.value = 'No se pudo guardar. Inténtalo de nuevo.'
+
+    const recuperado = intentoGuardar || e.status === 409 ? await recuperarEstado() : false
+    if (e.status === 409) {
+      error.value = `Conflicto (409): ${e.message || 'Las asignaciones cambiaron.'} ${recuperado ? 'Se recuperó el estado guardado. Revisa las modalidades y los objetivos.' : 'No se pudo completar la verificación del estado guardado. Inténtalo nuevamente.'}`
+    }
+    else {
+      error.value = `${e.message || 'No se pudo completar el guardado.'}${intentoGuardar ? (recuperado ? ' Se recuperó el estado guardado; algunas operaciones pudieron completarse.' : ' No se pudo verificar el estado guardado. Inténtalo nuevamente.') : ''}`
+    }
     return false
   }
+  finally {
+    guardando.value = false
+  }
 }
+
 defineExpose({ enviar })
 </script>
 
@@ -53,6 +251,7 @@ defineExpose({ enviar })
       <select
         v-model="objetivoCliente"
         name="objetivo_cliente"
+        :disabled="guardando"
         class="mt-1 w-full rounded-lg border border-marca-200 bg-white px-3 py-2.5 text-base font-normal text-neutral-900"
       >
         <option
@@ -81,8 +280,9 @@ defineExpose({ enviar })
             type="checkbox"
             :name="`objetivo-${objetivo.id}`"
             :checked="seleccion.has(objetivo.id)"
+            :disabled="modalidadBloqueada(objetivo)"
             class="size-5 accent-profundo-500"
-            @change="alternar(objetivo.id, ($event.target as HTMLInputElement).checked)"
+            @change="cambiarObjetivo(objetivo.id, $event)"
           >
           <span class="text-neutral-800">{{ objetivo.nombre }}</span>
         </label>

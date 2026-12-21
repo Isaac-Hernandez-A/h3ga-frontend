@@ -1,12 +1,12 @@
-// Contrato de lectura verificado en h3ga_backend, integration/gestion.
+// Contrato de Modalidades 4.0.5 (estatus_tramite / etapas_tramite), backend h3ga_backend.
 export type ModalidadBackend = 'modalidad_10' | 'modalidad_40' | 'modalidad_40_retroactiva'
 
-export interface CatalogoFase { id: number, nombre: string, orden: number }
-export interface CatalogoEstatus { id: number, nombre: string, descripcion: string | null, categoria: string, etiqueta: string, terminal: boolean, avance_porcentaje_fijo: number | null, avance_editable: boolean, avance_min: number | null, avance_max: number | null }
-export interface CatalogosModalidades { fases: CatalogoFase[], estatus: CatalogoEstatus[] }
+export interface EstatusSeguimiento { id: number, nombre: string }
+export interface CatalogoEstatus extends EstatusSeguimiento { categoria: string, terminal: boolean, alternativo: boolean }
+export interface CatalogosModalidades { estatus: CatalogoEstatus[] }
 export interface ClienteBackend { id: string, nombre: string, apellido_paterno: string, apellido_materno: string | null, fecha_ingreso: string | null, nss: string | null, semanas_imss_reconocidas: number | null, afore: { id: number, nombre: string } | null, regimen_principal: { id: number, nombre: string } | null }
-export interface SeguimientoBackend { modalidad: ModalidadBackend, fase: CatalogoFase | null, estatus: CatalogoEstatus | null, fecha_cita_imss: string | null, ultimo_salario_diario_registrado: string | null, motivo_cierre: string | null, creado_el: string | null, actualizado_el: string | null }
-export interface AplicacionBackend { id: string, cliente_id: string, tipo_modalidad: string, modalidades: SeguimientoBackend[] }
+export interface SeguimientoBackend { modalidad: ModalidadBackend, etapa_tramite_id: string | null, estatus: EstatusSeguimiento | null, avance_porcentaje: number | null, fecha_compromiso: string | null, fecha_completada: string | null, accion_a_realizar: string | null, fecha_cita_imss: string | null, ultimo_salario_diario_registrado: string | null, motivo_cierre: string | null, creado_el: string | null, actualizado_el: string | null, creado_por?: string | null, actualizado_por?: string | null, auditoria_historica_sin_autor?: boolean }
+export interface AplicacionBackend { id: string, cliente_id: string, tipo_modalidad: string, estado_general: import('./modalidades').EstadoGeneral | null, modalidades: SeguimientoBackend[] }
 export interface ClienteListadoBackend extends ClienteBackend { seguimiento: AplicacionBackend }
 export interface RespuestaClientes { data: ClienteListadoBackend[], pagination: { page: number, limit: number, total: number, totalPages: number } }
 export interface DocumentoBackend { id: string, cliente_id: string, tipo_documento_id: number, nombre_archivo_original: string | null, mime_type: string | null, estatus: string, numero_referencia: string | null, fecha_carga: string | null, observaciones: string | null, modalidad: ModalidadBackend | null, general: boolean, tipo_documento: { nombre: string } }
@@ -36,4 +36,5 @@ export interface DiagnosticoBackend {
     retroactivo_evaluacion_conveniencia: Record<string, unknown>[]
   } | null
 }
-export interface DetalleModalidadBackend { cliente: ClienteBackend, seguimiento: SeguimientoBackend, diagnostico_referencia: DiagnosticoBackend | null, etapa_referencia: { avance_porcentaje: number, accion_a_realizar: string | null, fecha_compromiso: string | null, fecha_completada: string | null } | null, limitaciones: { finales_alternativos_pendientes: boolean } }
+export interface DetalleModalidadBackend { cliente: ClienteBackend, seguimiento: SeguimientoBackend, diagnostico_referencia: DiagnosticoBackend | null, etapa_referencia: { avance_porcentaje: number, accion_a_realizar: string | null, fecha_compromiso: string | null, fecha_completada: string | null } | null, limitaciones: { etapa_no_disponible: boolean, sincronizacion_etapa_modalidad: false, finales_alternativos_pendientes: false } }
+export type ActualizarModalidad = Partial<{ estatus_id: number, avance_porcentaje: number, motivo_rechazo: string, fecha_cita_imss: string | null, ultimo_salario_diario_registrado: string | null }>
