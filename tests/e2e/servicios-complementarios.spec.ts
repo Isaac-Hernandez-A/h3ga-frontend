@@ -2,6 +2,12 @@ import { expect, test } from '@playwright/test'
 
 const base = '/api/gestion/servicios-complementarios'
 const cliente = { id: 'cliente-ficticio', nombre: 'María', apellido_paterno: 'López', apellido_materno: null }
+const datosCliente = {
+  id: cliente.id, nombre: 'María', apellido_paterno: 'López', apellido_materno: '', telefono: '998 555 0101',
+  correo_electronico: 'maria@ejemplo.test', domicilio: 'Calle 13 #103', estado: 'Quintana Roo', fecha_nacimiento: '1964-11-05',
+  curp: 'AAAA800101HQRXXX01', rfc: 'AAAA800101AB1', ine: 'INE0000000001', nss: '00000000103', semanas_imss_reconocidas: 520,
+  semanas_a_recuperar: 25, subdelegacion_imss_probable: 'Subdelegación 1', objetivo_cliente: 'pensionarse_asap',
+}
 const servicio = { id: 1, nombre: 'Mejoravit', descripcion: null }
 const estados = [{ id: 1, nombre: 'Por iniciar', avance_porcentaje_fijo: 10 }]
 const solicitud = {
@@ -15,6 +21,8 @@ const solicitud = {
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/me', route => route.fulfill({ json: { id: 'asesor-demo', nombre: 'Asesor', apellido_paterno: 'Prueba', apellido_materno: null, correo_electronico: 'asesor@ejemplo.test', rol_id: 1, activo: true, roles: { nombre: 'asesor' } } }))
   await page.route('**/api/avisos?**', route => route.fulfill({ json: [] }))
+  // El perfil del detalle pide GET /ruta/clientes/:id una sola vez (cada prueba puede sustituir esta respuesta).
+  await page.route('**/api/ruta/clientes/**', route => route.fulfill({ json: datosCliente }))
   await page.addInitScript(() => {
     const exp = Math.floor(Date.now() / 1000) + 3600
     const token = `cabecera.${btoa(JSON.stringify({ exp })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}.firma`
@@ -220,3 +228,33 @@ test('acepta hora límite 00:00 en agenda de servicios complementarios', async (
 })
 
 
+
+test('el perfil muestra los datos del cliente con una sola petición y sobrevive a un 404', async ({ page }) => {
+  test.setTimeout(60_000)
+  const peticiones: string[] = []
+  let responder404 = false
+  await page.route('**/api/ruta/clientes/**', route => {
+    peticiones.push(new URL(route.request().url()).pathname)
+    return responder404 ? route.fulfill({ status: 404, json: { message: 'Cliente no encontrado' } }) : route.fulfill({ json: datosCliente })
+  })
+  await page.route(`**${base}/**`, route => {
+    const path = new URL(route.request().url()).pathname.slice(base.length)
+    if (path === '/catalogos') return route.fulfill({ json: { servicios: [servicio], estados } })
+    if (path === '/solicitudes/solicitud-ficticia') return route.fulfill({ json: { ...solicitud, historial: [] } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/servicios-complementarios/solicitud-ficticia')
+  await expect(page.getByRole('heading', { name: 'María López', level: 3 })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Teléfono: 998 555 0101')).toBeVisible()
+  await expect(page.getByText('Correo: maria@ejemplo.test')).toBeVisible()
+  await expect(page.getByText('AAAA800101HQRXXX01')).toBeVisible()
+  expect(peticiones).toEqual(['/api/ruta/clientes/cliente-ficticio'])
+
+  responder404 = true
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'María López', level: 3 })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Teléfono: No disponible')).toBeVisible()
+  await expect(page.locator('[data-perfil-error]')).toContainText('No se pudieron cargar los datos del cliente')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
+})
