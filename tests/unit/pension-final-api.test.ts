@@ -11,6 +11,7 @@ import {
   esEtapaNoAplicable,
   fechaIsoAVisible,
   instanteAVisibleCancun,
+  estatusSeleccionablesPf,
   instanteACivilCancun,
   fechaVisibleAIso,
   filtrarEtapasAplicables,
@@ -76,6 +77,17 @@ describe('pension-final-api utils', () => {
     expect(fechaVisibleAIso(null)).toBeNull()
     expect(fechaVisibleAIso('31/02/2026')).toBeUndefined()
     expect(fechaVisibleAIso('2026-12-16')).toBeUndefined()
+  })
+
+  it('excluye «No aplica» del selector de estatus de Pensión final', () => {
+    const catalogo = [
+      { id: 1, nombre: 'No aplica', categoria: 'no_aplica' },
+      { id: 2, nombre: 'Por iniciar', categoria: 'por_iniciar' },
+      { id: 6, nombre: 'Finalizado', categoria: 'completado' },
+      { id: 9, nombre: ' NO APLICA ', categoria: 'otro' },
+    ]
+    expect(estatusSeleccionablesPf(catalogo).map(e => e.id)).toEqual([2, 6])
+    expect(estatusSeleccionablesPf(null)).toEqual([])
   })
 
   it('convierte instantes UTC a día civil de America/Cancun', () => {

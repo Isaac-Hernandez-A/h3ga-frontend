@@ -10,7 +10,7 @@ import type {
 import { etapasFinal } from "~/utils/pension-final-mock";
 import { usePensionFinalApi } from "~/composables/usePensionFinalApi";
 import { ApiError } from "~/utils/api-error";
-import { adaptarDocumento, fechaIsoAVisible } from "~/utils/pension-final-api";
+import { adaptarDocumento, ESTATUS_NO_APLICA_ID, estatusSeleccionablesPf, fechaIsoAVisible } from "~/utils/pension-final-api";
 import type { ProcesoFinalEstatusApi } from "~/types/pension-final-api";
 
 const props = defineProps<{
@@ -152,7 +152,7 @@ async function cargarEstatus() {
   try {
     const catalogo =
       await apiBase.get<ProcesoFinalEstatusApi[]>("/catalogos/estatus");
-    opcionesEstatus.value = (catalogo ?? []).map((e) => ({
+    opcionesEstatus.value = estatusSeleccionablesPf(catalogo).map((e) => ({
       id: e.id,
       nombre: e.nombre,
       label: e.nombre,
@@ -160,6 +160,7 @@ async function cargarEstatus() {
     // asegurar que el estatus actual esté presente
     if (
       props.fase.estatusId &&
+      props.fase.estatusId !== ESTATUS_NO_APLICA_ID &&
       !opcionesEstatus.value.some((o) => o.id === props.fase.estatusId)
     ) {
       opcionesEstatus.value.unshift({

@@ -100,6 +100,20 @@ export function fechaIsoACivil(valor: string | null | undefined): string {
   return `${y}-${mo}-${da}`;
 }
 
+/** Id del estatus «No aplica» en /catalogos/estatus; el backend lo rechaza (400) en Pensión final. */
+export const ESTATUS_NO_APLICA_ID = 1;
+
+/** Estatus que el asesor puede elegir en una etapa de Pensión final (sin «No aplica»). */
+export function estatusSeleccionablesPf<T extends { id: number; nombre: string }>(
+  catalogo: readonly T[] | null | undefined,
+): T[] {
+  return (catalogo ?? []).filter(
+    (e) =>
+      e.id !== ESTATUS_NO_APLICA_ID &&
+      e.nombre.trim().toLowerCase() !== "no aplica",
+  );
+}
+
 const formatoCancun = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Cancun",
   year: "numeric",
