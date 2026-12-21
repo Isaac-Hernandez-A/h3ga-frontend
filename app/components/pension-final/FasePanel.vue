@@ -30,6 +30,7 @@ const estado = ref<EstadoFase>(props.fase.estado);
 const accion = ref(props.fase.accion);
 const compromiso = ref(props.fase.compromiso);
 const estatusId = ref<number>(props.fase.estatusId);
+const avanceBorrador = ref<number | string>(props.fase.avancePorcentaje ?? "");
 const opcionesEstatus = ref<
   Array<{ id: number; nombre: string; label: string }>
 >([]);
@@ -122,10 +123,26 @@ function seleccionarEstatus(id: number) {
 
   const opcion = opcionesEstatus.value.find((opcion) => opcion.id === id);
 
-  if (!opcion) return;
+  if (!opcion || id === estatusId.value) return;
+
+  const eraEditable = avanceEditable.value;
 
   estatusId.value = opcion.id;
   estado.value = etiquetaEstadoPorNombre(opcion.nombre);
+
+  if (avanceEditable.value) {
+    if (!eraEditable) {
+      avanceBorrador.value = props.fase.avancePorcentaje ?? "";
+    }
+  } else if (id === props.fase.estatusId) {
+    avanceBorrador.value = props.fase.avancePorcentaje ?? "";
+  } else if (opcion.nombre.toLowerCase() === "por iniciar") {
+    avanceBorrador.value = 10;
+  } else if (opcion.nombre.toLowerCase() === "finalizado") {
+    avanceBorrador.value = 100;
+  } else {
+    avanceBorrador.value = props.fase.avancePorcentaje ?? "";
+  }
 }
 
 const apiBase = useApi();
@@ -177,6 +194,7 @@ watch(
     compromiso.value = f.compromiso;
     estatusId.value = f.estatusId;
     motivoBloqueo.value = f.motivoRechazo ?? "";
+    avanceBorrador.value = f.avancePorcentaje ?? "";
   },
   { deep: false },
 );
@@ -184,6 +202,42 @@ watch(
 const estadoSeleccionado = computed(
   () => opcionesEstatus.value.find((o) => o.id === estatusId.value) ?? null,
 );
+
+const avanceEditable = computed(() =>
+  ["en proceso cliente", "en proceso asesor", "en proceso instituto"].includes(
+    estadoSeleccionado.value?.nombre.toLowerCase() ?? "",
+  ),
+);
+
+const avanceValido = computed(() => {
+  if (!avanceEditable.value) return true;
+
+  const avance = avanceBorrador.value;
+
+  return (
+    typeof avance === "number" &&
+    Number.isInteger(avance) &&
+    avance >= 20 &&
+    avance <= 90
+  );
+});
+
+const rangoAvance = computed(() => {
+  if (avanceEditable.value) {
+    return "Rango permitido: 20–90%";
+  }
+
+  switch (estadoSeleccionado.value?.nombre.toLowerCase()) {
+    case "por iniciar":
+      return "Avance fijo: 10%";
+
+    case "finalizado":
+      return "Avance fijo: 100%";
+
+    default:
+      return "Se conserva el avance anterior";
+  }
+});
 
 // Filtrado y ordenamiento de documentos
 const documentos = computed(() => {
@@ -214,6 +268,7 @@ function cancelar() {
   compromiso.value = props.fase.compromiso;
   estatusId.value = props.fase.estatusId;
   motivoBloqueo.value = props.fase.motivoRechazo ?? "";
+  avanceBorrador.value = props.fase.avancePorcentaje ?? "";
   aviso.value = "";
 }
 
@@ -233,6 +288,16 @@ function etiquetaEstadoPorNombre(nombre: string): EstadoFase {
 async function guardar() {
   if (guardando.value || cargandoEstatus.value) return;
 
+  if (!avanceValido.value) {
+    toast.add({
+      title: "Avance no válido",
+      description: "Ingresa un porcentaje entero entre 20 y 90.",
+      color: "warning",
+    });
+
+    return;
+  }
+
   if (
     esBloqueado.value &&
     props.fase.estatusId !== 7 &&
@@ -249,21 +314,23 @@ async function guardar() {
   aviso.value = "";
 
   try {
-    await api.actualizarEtapa(
-      props.clienteId,
-      props.fase.etapaTramiteId,
-      {
-        estatus_id: estatusId.value || undefined,
-        accion_a_realizar: accion.value?.trim() || null,
-        fecha_compromiso: compromiso.value || null,
+    await api.actualizarEtapa(props.clienteId, props.fase.etapaTramiteId, {
+      estatus_id: estatusId.value || undefined,
+      accion_a_realizar: accion.value?.trim() || null,
+      fecha_compromiso: compromiso.value || null,
 
-        ...(esBloqueado.value && motivoBloqueo.value.trim()
-          ? {
-              motivo_rechazo: motivoBloqueo.value.trim(),
-            }
-          : {}),
-      },
-    );
+      ...(avanceEditable.value
+        ? {
+            avance_porcentaje: Number(avanceBorrador.value),
+          }
+        : {}),
+
+      ...(esBloqueado.value && motivoBloqueo.value.trim()
+        ? {
+            motivo_rechazo: motivoBloqueo.value.trim(),
+          }
+        : {}),
+    });
 
     toast.add({
       title: "Cambios guardados",
@@ -274,10 +341,7 @@ async function guardar() {
   } catch (e) {
     toast.add({
       title: "No se pudo guardar",
-      description:
-        e instanceof ApiError
-          ? e.message
-          : "Intenta nuevamente.",
+      description: e instanceof ApiError ? e.message : "Intenta nuevamente.",
       color: "error",
     });
   } finally {
@@ -586,7 +650,13 @@ function icono(id: FaseId) {
 
     <!-- Formulario de seguimiento -->
     <UForm
-      :state="{ estado, accion, compromiso, motivoBloqueo }"
+      :state="{
+        estado,
+        accion,
+        compromiso,
+        motivoBloqueo,
+        avanceBorrador,
+      }"
       class="mt-5 space-y-3"
       @submit="guardar"
     >
@@ -634,6 +704,39 @@ function icono(id: FaseId) {
           {{ estadoSeleccionado?.nombre ?? fase.estatusNombre }}
         </div>
 
+        <!-- Porcentaje de avance -->
+        <div class="lg:col-span-2">
+          <label class="block text-sm">
+            Avance (%)
+
+            <div
+              class="mt-1 flex w-fit items-center gap-2 rounded-md border border-neutral-300 px-3 py-2"
+              :class="[
+                avanceEditable ? 'bg-white' : 'bg-neutral-100',
+                !avanceValido ? 'border-red-500' : '',
+              ]"
+            >
+              <input
+                v-model.number="avanceBorrador"
+                type="number"
+                :min="avanceEditable ? 20 : 0"
+                :max="avanceEditable ? 90 : 100"
+                step="1"
+                :disabled="guardando || cargandoEstatus || !avanceEditable"
+                class="w-14 bg-transparent outline-none"
+              />
+              <span class="text-xs text-neutral-500">%</span>
+            </div>
+          </label>
+
+          <p
+            class="mt-1 text-xs"
+            :class="avanceValido ? 'text-neutral-500' : 'text-red-700'"
+          >
+            {{ rangoAvance }}
+          </p>
+        </div>
+
         <!-- Motivo de bloqueo -->
         <UFormField
           v-if="esBloqueado"
@@ -679,6 +782,8 @@ function icono(id: FaseId) {
           :loading="guardando"
           :disabled="
             cargandoEstatus ||
+            guardando ||
+            !avanceValido ||
             (esBloqueado && fase.estatusId !== 7 && !motivoBloqueo.trim())
           "
           class="bg-acento-500 text-profundo-900 hover:bg-acento-400"

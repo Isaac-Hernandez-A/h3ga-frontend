@@ -19,6 +19,7 @@ export interface FaseFinal {
   estado: EstadoFase
   estatusId: number
   estatusNombre: string
+  avancePorcentaje?: number
   motivoRechazo?: string | null
   accion: string
   compromiso: string

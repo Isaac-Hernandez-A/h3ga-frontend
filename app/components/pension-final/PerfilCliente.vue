@@ -1,8 +1,22 @@
 <script setup lang="ts">
 import type { ClienteFinal } from "~/types/pension-final";
 import { edadDesde } from '~/utils/fechas'
+import { useGestionSessionStore } from "~/stores/gestion-session";
 
 const props = defineProps<{ cliente: ClienteFinal }>();
+
+const sesion = useGestionSessionStore();
+
+const asesorNombre = computed(() =>
+  [
+    sesion.usuario?.nombre,
+    sesion.usuario?.apellido_paterno,
+    sesion.usuario?.apellido_materno,
+  ]
+    .filter(Boolean)
+    .join(" "),
+);
+
 const etapasPensionFinal = computed(() =>
   props.cliente.etapasActuales
     .filter((etapa) => {
@@ -243,15 +257,15 @@ async function copiar(valor: string | null | undefined) {
       </div>
 
       <!-- Asesor -->
-      <div
-        class="mx-auto mt-4 w-fit max-w-full rounded-lg border-2 border-marca-600 bg-marca-600 px-4 py-2 text-sm font-semibold text-white"
-      >
-        <p class="flex items-center justify-center gap-2">
-          <UIcon name="i-lucide-user-round" class="size-5 shrink-0" />
+<div
+  class="mx-auto mt-4 w-fit max-w-full rounded-lg border-2 border-marca-600 bg-marca-600 px-4 py-2 text-sm font-semibold text-white"
+>
+  <p class="flex items-center justify-center gap-2">
+    <UIcon name="i-lucide-user-round" class="size-5 shrink-0" />
 
-          <span> Asesor(a): {{ cliente.asesor || NO_DISPONIBLE }} </span>
-        </p>
-      </div>
+    <span>Asesor(a): {{ asesorNombre || NO_DISPONIBLE }}</span>
+  </p>
+</div>
     </div>
 
     <!-- Objetivo del cliente -->

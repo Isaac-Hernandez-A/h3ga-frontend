@@ -433,11 +433,14 @@ const progreso = computed(() => {
         />
       </div>
 
-      <p class="mt-5 text-xs text-neutral-500">
-        <UIcon name="i-lucide-shield-check" class="mr-1 inline size-3.5" />
-        Fuente de referencia: Finanzas. Pensión Final solo consulta esta
-        información. Los pagos no se atribuyen individualmente a F14.
-      </p>
+      <p class="mt-5 flex items-center gap-1 text-xs text-neutral-500">
+  <UIcon
+    name="i-lucide-shield-check"
+    mode="svg"
+    class="size-4 shrink-0"
+  />
+  Fuente de referencia: Finanzas.
+</p>
     </template>
 
     <template v-else>

@@ -26,6 +26,15 @@ const {
   cargarListado,
 } = usePensionFinalListado();
 
+const iniciales = (nombre: string) =>
+  nombre
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((palabra) => palabra.charAt(0))
+    .join("")
+    .toUpperCase();
+
 const fases = [
   { label: "TODOS", value: "todos" },
   { label: "IMSS-ISSSTE", value: "imss" },
@@ -208,26 +217,33 @@ onMounted(async () => {
     </div>
     <div v-else-if="hayResultados" class="final-clientes grid gap-6">
       <UCard v-for="cliente in clientes" :key="cliente.id" class="shadow-md">
-        <div
-          class="flex items-center justify-between gap-2 border-b border-neutral-200 pb-3"
-        >
-          <span class="flex min-w-0 items-center gap-2 font-semibold"
-            ><UIcon
-              name="i-lucide-circle-user-round"
-              class="size-9 shrink-0 text-marca-700"
-            /><span class="truncate">{{ cliente.nombre }}</span></span
-          ><UBadge
-            :class="{
-              'bg-amber-100 text-amber-800': cliente.estado === 'Pendiente',
-              'bg-teal-100 text-teal-800': cliente.estado === 'En proceso',
-              'bg-green-100 text-green-800': cliente.estado === 'Finalizado',
-              'bg-red-100 text-red-800': cliente.estado === 'Cancelado',
-            }"
-            variant="soft"
-            size="sm"
+        <div class="flex items-center gap-3 border-b border-neutral-200 pb-3">
+          <!-- Avatar del cliente -->
+          <span
+            class="flex size-14 shrink-0 items-center justify-center rounded-full border-2 border-marca-300 bg-marca-100 text-lg font-semibold text-marca-800 shadow-inner"
           >
-            {{ cliente.estado?.toUpperCase() ?? "No disponible" }}
-          </UBadge>
+            {{ iniciales(cliente.nombre) }}
+          </span>
+
+          <!-- Nombre y estado -->
+          <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+            <span class="w-full wrap-break-words font-semibold">
+              {{ cliente.nombre }}
+            </span>
+
+            <UBadge
+              :class="{
+                'bg-amber-100 text-amber-800': cliente.estado === 'Pendiente',
+                'bg-teal-100 text-teal-800': cliente.estado === 'En proceso',
+                'bg-green-100 text-green-800': cliente.estado === 'Finalizado',
+                'bg-red-100 text-red-800': cliente.estado === 'Cancelado',
+              }"
+              variant="soft"
+              size="sm"
+            >
+              {{ cliente.estado?.toUpperCase() ?? "No disponible" }}
+            </UBadge>
+          </div>
         </div>
         <div
           class="mt-4 flex items-center justify-between rounded-lg border border-marca-700/40 bg-marca-50 px-3 py-5 text-sm"
@@ -254,7 +270,7 @@ onMounted(async () => {
             Sin fases de preparación aplicables
           </span>
         </div>
-                <div class="mt-4 border-t border-neutral-200 pt-3">
+        <div class="mt-4 border-t border-neutral-200 pt-3">
           <p class="text-xs text-neutral-500">Última modificación</p>
           <p class="mt-1 text-xs">
             {{ cliente.ultimaActualizacionVisible ?? "No disponible" }}
@@ -264,7 +280,7 @@ onMounted(async () => {
           <UButton
             :to="`/pension-final/${cliente.id}`"
             icon="i-lucide-badge-info"
-            class="justify-center bg-acento-500 text-profundo-900 hover:bg-acento-400"
+            class="justify-center active:bg-acento-600 bg-acento-500 text-profundo-900 hover:bg-acento-400"
             >Ver detalles</UButton
           ><UButton
             :to="`/clientes/${cliente.id}`"

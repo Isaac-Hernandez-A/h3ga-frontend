@@ -171,6 +171,7 @@ export interface ProcesoFinalClienteDetalleApi {
   apellido_materno: string | null
   afore: { id: number, nombre: string } | null
   regimen_principal: { id: number, nombre: string } | null
+  fases_activas: ProcesoFinalFaseActivaApi[]
   etapas: ProcesoFinalEtapaApi[]
   compromisos: ProcesoFinalCompromisoApi[]
 }

@@ -104,18 +104,16 @@ async function cargar() {
     .filter((n): n is string => !!n);
 
   const datosInstitucionales = datosInstRes.status === "fulfilled" ? datosInstRes.value : null;
-  const historialLaboral = historialRes.status === "fulfilled" ? historialRes.value : null;
-  const asesorNombre: string | null = null;
+const historialLaboral = historialRes.status === "fulfilled" ? historialRes.value : null;
 
-  actual.value = adaptarClienteFinalDetalle({
-    clientePersona: persona,
-    detalle: detalleUi,
-    objetivosNombres,
-    datosInstitucionales,
-    historialLaboral,
-    asesorNombre,
-  });
-
+actual.value = adaptarClienteFinalDetalle({
+  clientePersona: persona,
+  detalle: detalleUi,
+  objetivosNombres,
+  datosInstitucionales,
+  historialLaboral,
+  asesorNombre: null,
+});
   if (compromisosRes.status === "fulfilled") {
     agenda.value = (compromisosRes.value ?? []).map((c) => {
       const a = adaptarCompromiso(c);

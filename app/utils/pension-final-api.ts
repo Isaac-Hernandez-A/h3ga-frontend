@@ -467,6 +467,7 @@ export interface ClienteDetalleUi {
   nombre: string;
   afore: string | null;
   regimen: string | null;
+  fasesActivas: FaseId[];
   etapas: EtapaUi[];
   compromisos: CompromisoUi[];
 }
@@ -479,6 +480,16 @@ export function adaptarClienteDetalle(
     nombre: nombreCompletoPf(cliente),
     afore: cliente.afore?.nombre ?? null,
     regimen: cliente.regimen_principal?.nombre ?? null,
+
+    fasesActivas: (cliente.fases_activas ?? [])
+      .filter(
+        (fase) =>
+          fase.numero_paso >= 8 &&
+          fase.numero_paso <= 10,
+      )
+      .map((fase) => faseIdPorNumeroPaso(fase.numero_paso))
+      .filter((id): id is FaseId => id != null),
+
     etapas: (cliente.etapas ?? []).map(adaptarEtapa),
     compromisos: (cliente.compromisos ?? []).map(adaptarCompromiso),
   };
@@ -522,6 +533,7 @@ function documentoFinalDesdeUi(doc: DocumentoUi): DocumentoFinal {
 
 export function adaptarEtapaAFaseFinal(etapa: EtapaUi): FaseFinal | null {
   if (!etapa.faseId) return null;
+
   return {
     id: etapa.faseId,
     etapaTramiteId: etapa.id,
@@ -530,6 +542,7 @@ export function adaptarEtapaAFaseFinal(etapa: EtapaUi): FaseFinal | null {
     estado: estadoFaseDesdeUi(etapa.estatus),
     estatusId: etapa.estatusId,
     estatusNombre: etapa.estatus.etiquetaBackend,
+    avancePorcentaje: etapa.avancePorcentaje,
     motivoRechazo: etapa.motivoRechazo ?? null,
     accion: etapa.accion ?? "",
     compromiso: fechaIsoACivil(etapa.fechaCompromiso) ?? "",
@@ -609,15 +622,21 @@ export function adaptarClienteFinalDetalle(params: {
     .slice()
     .sort((a, b) => a.numeroPaso - b.numeroPaso);
 
-  const fasesActivas = etapasPf
-    .filter((e): e is EtapaUi & { faseId: FaseId } => !!e.faseId && e.numeroPaso >= 8 && e.numeroPaso <= 10)
-    .filter((e) => !e.estatus.noAplica)
-    .map((e) => e.faseId);
+  const fasesActivas = detalle.fasesActivas;
 
-  const fases = etapasPf
-    .filter((e) => !e.estatus.noAplica)
-    .map(adaptarEtapaAFaseFinal)
-    .filter((f): f is FaseFinal => !!f);
+const fases = etapasPf
+  .filter((e) => {
+    if (e.numeroPaso >= 8 && e.numeroPaso <= 10) {
+      return (
+        !!e.faseId &&
+        fasesActivas.includes(e.faseId)
+      );
+    }
+
+    return !e.estatus.noAplica;
+  })
+  .map(adaptarEtapaAFaseFinal)
+  .filter((f): f is FaseFinal => !!f);
 
   // Objetivo principal: usar objetivo del cliente (F0) como fuente; si no existe, caer a primer objetivo específico.
   const objetivo = clientePersona?.objetivo_cliente

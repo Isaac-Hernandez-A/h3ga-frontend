@@ -78,14 +78,22 @@ describe('pension-final-api utils', () => {
 
   it('adapta cliente listado/detalle preservando nulos y sin inventar campos', () => {
     expect(adaptarClienteListado({
-      cliente_id: 'c1',
-      nombre: 'Ana Perez',
-      etapas_aplicables: 5,
-      etapas_completadas: 2,
-      avance_porcentaje: null,
-      proximo_compromiso: null,
-    })).toMatchObject({ id: 'c1', avancePorcentaje: null, proximoCompromisoVisible: null })
-
+  cliente_id: 'c1',
+  nombre: 'Ana Perez',
+  fases_activas: [],
+  fecha_ingreso: null,
+  ultima_actualizacion: null,
+  estado: null,
+  etapas_aplicables: 5,
+  etapas_completadas: 2,
+  avance_porcentaje: null,
+  proximo_compromiso: null,
+})).toMatchObject({
+  id: 'c1',
+  avancePorcentaje: null,
+  proximoCompromisoVisible: null,
+  fasesActivas: [],
+})
     const detalle: ProcesoFinalClienteDetalleApi = {
       id: 'c1',
       nombre: 'Ana',
@@ -93,6 +101,7 @@ describe('pension-final-api utils', () => {
       apellido_materno: null,
       afore: null,
       regimen_principal: { id: 1, nombre: 'IMSS Ley 73' },
+      fases_activas: [],
       etapas: [{
         id: 'e11',
         cliente_id: 'c1',
@@ -112,11 +121,12 @@ describe('pension-final-api utils', () => {
       compromisos: [],
     }
     const ui = adaptarClienteDetalle(detalle)
-    expect(ui.nombre).toBe('Ana Perez')
-    expect(ui.afore).toBeNull()
-    expect(ui.regimen).toBe('IMSS Ley 73')
-    expect(ui.etapas[0].faseId).toBe('solicitud')
-    expect(ui.etapas[0].fechaCompromisoVisible).toBe('20/12/2026')
+expect(ui.nombre).toBe('Ana Perez')
+expect(ui.afore).toBeNull()
+expect(ui.regimen).toBe('IMSS Ley 73')
+expect(ui.fasesActivas).toEqual([])
+expect(ui.etapas[0].faseId).toBe('solicitud')
+expect(ui.etapas[0].fechaCompromisoVisible).toBe('20/12/2026')
   })
 
   it('adapta documentos y conserva ids/metadatos', () => {
@@ -142,14 +152,22 @@ describe('pension-final-api utils', () => {
     expect(ui.numeroReferencia).toBe('26-12-001')
   })
 
-  it('construye FormData con file y campos de documento', () => {
-    const file = new File(['hola'], 'prueba.pdf', { type: 'application/pdf' })
-    const form = construirFormDataDocumento({ file, tipo_documento_id: 5, etapa_tramite_id: 'e1', cliente_id: 'c1' })
-    expect(form.get('file')).toBe(file)
-    expect(form.get('tipo_documento_id')).toBe('5')
-    expect(form.get('etapa_tramite_id')).toBe('e1')
-    expect(form.get('cliente_id')).toBe('c1')
+  it('construye FormData con archivo y campos de documento', () => {
+  const file = new File(['hola'], 'prueba.pdf', { type: 'application/pdf' })
+
+  const form = construirFormDataDocumento({
+    file,
+    tipo_documento_id: 5,
+    etapa_tramite_id: 'e1',
+    cliente_id: 'c1',
   })
+
+  expect(form.get('archivo')).toBe(file)
+  expect(form.has('file')).toBe(false)
+  expect(form.get('tipo_documento_id')).toBe('5')
+  expect(form.get('etapa_tramite_id')).toBe('e1')
+  expect(form.get('cliente_id')).toBe('c1')
+})
 
   it('adapta cobranza conservando nulos, decimales y no contabilizados', () => {
     const api: ProcesoFinalCobranzaApi = {
