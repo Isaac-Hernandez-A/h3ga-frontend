@@ -63,7 +63,7 @@ export function esEtapaCobranzaFinal(numeroPaso: number): boolean {
 }
 
 export function esEtapaNoAplicable(
-  estatus: Pick<ProcesoFinalEstatusApi, "categoria"> | null | undefined,
+  estatus: { categoria?: string | null } | null | undefined,
 ): boolean {
   return normalizarTexto(estatus?.categoria) === "no_aplica";
 }
@@ -378,7 +378,7 @@ export interface DocumentoUi {
 export function adaptarDocumento(
   doc:
     | ProcesoFinalDocumentoApi
-    | (ProcesoFinalEtapaApi["documentos"][number] & {
+    | (NonNullable<ProcesoFinalEtapaApi["documentos"]>[number] & {
         cliente_id?: string;
         etapa_tramite_id?: string | null;
       }),

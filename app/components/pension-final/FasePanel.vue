@@ -7,7 +7,7 @@ import type {
   FaseId,
 } from "~/types/pension-final";
 
-import { etapasFinal } from "~/utils/pension-final-mock";
+import { etapasFinal } from "~/utils/pension-final-etapas";
 import { usePensionFinalApi } from "~/composables/usePensionFinalApi";
 import { ApiError } from "~/utils/api-error";
 import { adaptarDocumento, ESTATUS_NO_APLICA_ID, estatusSeleccionablesPf, fechaIsoAVisible } from "~/utils/pension-final-api";

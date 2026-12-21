@@ -3,8 +3,6 @@ import { usePensionFinalApi } from '~/composables/usePensionFinalApi'
 import { adaptarClienteListado, adaptarIndicadores } from '~/utils/pension-final-api'
 import type { ClienteListadoUi } from '~/utils/pension-final-api'
 import { ApiError } from '~/utils/api-error'
-import { clientesFinalMock } from '~/utils/pension-final-mock'
-import type { ClienteFinal, FaseId, EstadoFase, DocumentoFinal } from '~/types/pension-final'
 
 export type FiltroFaseListado = 'todos' | 'imss' | 'afore' | 'sar92'
 export type OrdenListadoBackend = 'recientes' | 'antiguos'
@@ -178,22 +176,4 @@ export function usePensionFinalListado() {
     cargarIndicadores,
     cargarListado,
   }
-}
-
-// Estado de demostración para detalle (mock). Se conserva para no romper [id].vue mientras no se integre.
-export function usePensionFinal() {
-  const clientes = useState<ClienteFinal[]>('pension-final-clientes-mock', () => structuredClone(clientesFinalMock))
-  function cliente(id: string) { return clientes.value.find(c => c.id === id) }
-  function actualizarFase(clienteId: string, faseId: FaseId, cambios: { estado: EstadoFase, accion: string, compromiso: string }) {
-    const fase = cliente(clienteId)?.fases.find(f => f.id === faseId)
-    if (fase) Object.assign(fase, cambios)
-  }
-  function agregarDocumento(clienteId: string, faseId: FaseId, documento: DocumentoFinal) {
-    cliente(clienteId)?.fases.find(f => f.id === faseId)?.documentos.push(documento)
-  }
-  function quitarDocumento(clienteId: string, faseId: FaseId, documentoId: string) {
-    const fase = cliente(clienteId)?.fases.find(f => f.id === faseId)
-    if (fase) fase.documentos = fase.documentos.filter(d => d.id !== documentoId)
-  }
-  return { clientes, cliente, actualizarFase, agregarDocumento, quitarDocumento }
 }

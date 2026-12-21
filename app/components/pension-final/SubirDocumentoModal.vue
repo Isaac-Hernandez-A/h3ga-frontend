@@ -29,7 +29,7 @@ const documentosExistentes = ref<DocumentoCliente[]>([])
 const cargandoTipos = ref(false)
 const cargandoDocumentos = ref(false)
 const errorConsulta = ref('')
-const tipoId = ref<number | null>(null)
+const tipoId = ref<number | undefined>(undefined)
 const archivo = ref<File | null>(null)
 const error = ref('')
 
@@ -121,7 +121,7 @@ watch(abierto, async (v) => {
 
   error.value = ''
   archivo.value = null
-  tipoId.value = null
+  tipoId.value = undefined
 
   await Promise.all([
     cargarTipos(),
@@ -134,9 +134,9 @@ watch(abierto, async (v) => {
         === props.documento?.tipo.trim().toLowerCase(),
     )
 
-    tipoId.value = tipoActual?.id ?? null
+    tipoId.value = tipoActual?.id
   } else {
-    tipoId.value = tipos.value[0]?.id ?? null
+    tipoId.value = tipos.value[0]?.id
   }
 })
 
