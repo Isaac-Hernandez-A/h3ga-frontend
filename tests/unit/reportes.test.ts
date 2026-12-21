@@ -60,6 +60,37 @@ const REPORTE = {
     ],
   },
 }
+// Bloque «Modalidades y finalización» (etapas 5 a 15), datos ficticios con el contrato del backend.
+const PASOS_MF = [
+  [5, 'Estrategia Modalidad 10'], [6, 'Estrategia Modalidad 40'], [7, 'Modalidad 40 retroactiva'], [8, 'IMSS-ISSSTE/doble pensión'],
+  [9, 'Unificación AFORE/cuentas'], [10, 'SAR 92'], [11, 'Solicitud de pensión'], [12, 'Negativa de pensión/recuperación de recursos'],
+  [13, 'Juicio/Jurisdicción'], [14, 'Cobranza Final'], [15, 'Finalización'],
+] as const
+const filaMf = (paso: number, nombre: string, cuenta: Record<string, number>) => ({
+  numero_paso: paso, nombre, total: Object.values(cuenta).reduce((a, b) => a + b, 0),
+  por_estatus: Object.fromEntries(ESTATUS.map(e => [e, cuenta[e] ?? 0])),
+})
+const CUENTAS_MF: Record<number, Record<string, number>> = {
+  5: { 'Por iniciar': 1, 'En proceso asesor': 1 }, 6: {}, 7: { 'Por iniciar': 1 }, 11: { 'En proceso Instituto': 2 }, 15: { Finalizado: 2, 'Por iniciar': 1 },
+}
+const MODALIDADES_FINALIZACION = {
+  matriz: { estatus: ESTATUS, etapas: PASOS_MF.map(([paso, nombre]) => filaMf(paso, nombre, CUENTAS_MF[paso] ?? {})) },
+  finalizados: { total: 2, lista: [
+    { numero_paso: 15, etapa: 'Finalización', cliente: 'María Elena Rodríguez Salas', fecha_completada: '2026-11-12' },
+    { numero_paso: 5, etapa: 'Estrategia Modalidad 10', cliente: 'José Ángel Núñez', fecha_completada: '2026-11-10' },
+  ] },
+  vencimientos: { vencidos: 1, por_vencer: 1, lista: [
+    { numero_paso: 11, etapa: 'Solicitud de pensión', cliente: 'José Ángel Núñez', fecha_compromiso: '2026-11-09', situacion: 'vencido' },
+    { numero_paso: 7, etapa: 'Modalidad 40 retroactiva', cliente: 'María Elena Rodríguez Salas', fecha_compromiso: '2026-11-13', situacion: 'por_vencer' },
+  ] },
+  clientes_finalizados: { total: 4, en_periodo: 2 },
+}
+const MODALIDADES_VACIAS = {
+  matriz: { estatus: ESTATUS, etapas: PASOS_MF.map(([paso, nombre]) => filaMf(paso, nombre, {})) },
+  finalizados: { total: 0, lista: [] },
+  vencimientos: { vencidos: 0, por_vencer: 0, lista: [] },
+  clientes_finalizados: { total: 0, en_periodo: 0 },
+}
 const POR_ASESOR = [
   { asesor_id: 'a1', asesor: 'Ana Pérez', clientes: 2, avance_promedio: 44.5 },
   { asesor_id: 'a2', asesor: 'Carlos Montes', clientes: 1, avance_promedio: 20 },
@@ -371,5 +402,148 @@ describe('Reportes', () => {
     expect(wrapper.find('[role="alert"]').text()).toMatch(/no se pudo cargar el reporte/i)
     await wrapper.find('button[data-accion="reintentar"]').trigger('click')
     await vi.waitFor(() => expect(pedidos(fetchMock)).toHaveLength(2))
+  })
+
+  describe('Modalidades y finalización (etapas 5 a 15)', () => {
+    const con = (bloque: unknown) => ({ ...REPORTE, modalidades_finalizacion: bloque })
+    const seccion = (w: Pagina) => w.find('[data-seccion="modalidades-finalizacion"]')
+
+    it('sin la clave del backend no muestra la sección y el resto de la página sigue igual', async () => {
+      const { wrapper } = await abrir()
+      expect(seccion(wrapper).exists()).toBe(false)
+      expect(wrapper.text()).not.toMatch(/Modalidades y finalización/)
+      expect(wrapper.find('[data-seccion="cartera"]').exists()).toBe(true)
+      expect(valor(wrapper, 'finalizadas')).toBe('3')
+    })
+
+    it.each([
+      ['null', null],
+      ['sin matriz', { finalizados: { total: 0, lista: [] } }],
+      ['matriz sin etapas', { matriz: { estatus: [] } }],
+    ])('si la clave viene %s tampoco rompe la página', async (_n, bloque) => {
+      const { wrapper } = await abrir('asesor', con(bloque))
+      expect(seccion(wrapper).exists()).toBe(false)
+      expect(wrapper.find('[data-seccion="cartera"]').exists()).toBe(true)
+    })
+
+    it('con la clave muestra las 11 filas de la matriz (pasos 5 a 15) con sus conteos', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      const matriz = filas(wrapper, 'mf-matriz', 'data-mf-fila')
+      expect(matriz).toHaveLength(11)
+      expect(matriz[0]!.text()).toContain('5 Estrategia Modalidad 10')
+      expect(matriz[10]!.text()).toContain('15 Finalización')
+      expect(matriz[0]!.find('[data-mf-total]').text()).toBe('2')
+      expect(matriz[10]!.find('[data-mf-total]').text()).toBe('3')
+      expect(matriz[1]!.find('[data-mf-total]').text()).toBe('0')
+      // una celda por estatus en el orden del catálogo
+      expect(matriz[10]!.findAll('[data-mf-celda]').map(c => c.text())).toEqual(['0', '1', '0', '0', '0', '2', '0', '0', '0'])
+    })
+
+    it('las tarjetas muestran finalizadas, vencidas, por vencer y clientes con la etapa 15 en Finalizado', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      expect(valor(wrapper, 'mf-finalizadas')).toBe('2')
+      expect(valor(wrapper, 'mf-vencidas')).toBe('1')
+      expect(valor(wrapper, 'mf-por-vencer')).toBe('1')
+      expect(valor(wrapper, 'mf-clientes-finalizados')).toBe('4')
+      expect(wrapper.find('[data-tarjeta="mf-clientes-finalizados"] [data-en-periodo]').text()).toContain('2 en el periodo')
+    })
+
+    it('lista los finalizados y los vencimientos, sin mezclarse con los de las etapas 0 a 4', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      expect(filas(wrapper, 'mf-finalizados', 'data-mf-finalizado-fila')).toHaveLength(2)
+      expect(filas(wrapper, 'mf-finalizados', 'data-mf-finalizado-fila')[0]!.text()).toContain('15 Finalización')
+      const venc = filas(wrapper, 'mf-vencimientos', 'data-mf-vencimiento-fila')
+      expect(venc.map(v => v.find('[data-situacion]').text())).toEqual(['Vencido', 'Por vencer'])
+      // la sección de F0 a F4 conserva sus datos
+      expect(filas(wrapper, 'finalizados', 'data-finalizado-fila')).toHaveLength(3)
+      expect(filas(wrapper, 'vencimientos', 'data-vencimiento-fila')).toHaveLength(2)
+      expect(valor(wrapper, 'finalizadas')).toBe('3')
+    })
+
+    it('sin registros muestra "Sin registros" en la matriz y en cada lista', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_VACIAS))
+      expect(seccion(wrapper).exists()).toBe(true)
+      expect(filas(wrapper, 'mf-matriz', 'data-mf-fila')).toHaveLength(0)
+      expect(seccion(wrapper).findAll('[data-sin-registros]').map(e => e.text())).toEqual(['Sin registros', 'Sin registros', 'Sin registros'])
+      expect(valor(wrapper, 'mf-clientes-finalizados')).toBe('0')
+    })
+
+    it('si todo está en «No aplica» tampoco hay seguimiento: la matriz dice "Sin registros"', async () => {
+      const soloNoAplica = { ...MODALIDADES_VACIAS, matriz: { estatus: ESTATUS, etapas: PASOS_MF.map(([paso, nombre]) => filaMf(paso, nombre, paso < 8 ? { 'No aplica': 2 } : {})) } }
+      const { wrapper } = await abrir('asesor', con(soloNoAplica))
+      expect(filas(wrapper, 'mf-matriz', 'data-mf-fila')).toHaveLength(0)
+      expect(wrapper.find('[data-seccion="mf-matriz"] [data-sin-registros]').text()).toBe('Sin registros')
+    })
+
+    it('si el total supera la lista (máximo 10 del backend) avisa "Se muestran N de total" y las tarjetas usan el total, no la lista', async () => {
+      const lista = (n: number, paso: number, nombre: string) => Array.from({ length: n }, (_, i) => ({ numero_paso: paso, etapa: nombre, cliente: `Cliente Ficticio ${i}`, fecha_completada: '2026-11-12' }))
+      const venc = Array.from({ length: 10 }, (_, i) => ({ numero_paso: 11, etapa: 'Solicitud de pensión', cliente: `Cliente Ficticio ${i}`, fecha_compromiso: '2026-11-09', situacion: 'vencido' }))
+      const bloque = { ...MODALIDADES_FINALIZACION, finalizados: { total: 27, lista: lista(10, 15, 'Finalización') }, vencimientos: { vencidos: 12, por_vencer: 3, lista: venc } }
+      const { wrapper } = await abrir('asesor', con(bloque))
+      expect(wrapper.find('[data-seccion="mf-finalizados"] [data-mostrando]').text()).toBe('Se muestran 10 de 27')
+      expect(wrapper.find('[data-seccion="mf-vencimientos"] [data-mostrando]').text()).toBe('Se muestran 10 de 15')
+      expect(valor(wrapper, 'mf-finalizadas')).toBe('27')
+      expect(valor(wrapper, 'mf-vencidas')).toBe('12')
+      expect(valor(wrapper, 'mf-por-vencer')).toBe('3')
+    })
+
+    it('si la lista está completa no muestra el aviso "Se muestran"', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      expect(wrapper.find('[data-seccion="mf-finalizados"] [data-mostrando]').exists()).toBe(false)
+      expect(wrapper.find('[data-seccion="mf-vencimientos"] [data-mostrando]').exists()).toBe(false)
+      expect(wrapper.find('[data-seccion="mf-finalizados"]').text()).not.toMatch(/Se muestran/)
+    })
+
+    it('las listas de las etapas 0 a 4 también avisan cuando el total supera la lista', async () => {
+      const reporte = { ...REPORTE, finalizados: { total: 14, lista: REPORTE.finalizados.lista } }
+      const { wrapper } = await abrir('asesor', reporte)
+      expect(wrapper.find('[data-seccion="finalizados"] [data-mostrando]').text()).toBe('Se muestran 3 de 14')
+      // en el fixture hay 3 compromisos (1 vencido + 2 por vencer) y la lista trae 2
+      expect(wrapper.find('[data-seccion="vencimientos"] [data-mostrando]').text()).toBe('Se muestran 2 de 3')
+    })
+
+    it('aclara qué indicadores dependen del periodo y cuáles no', async () => {
+      const { wrapper } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      const nota = (k: string) => wrapper.find(`[data-tarjeta="${k}"] [data-nota-periodo]`).text()
+      expect(nota('mf-finalizadas')).toBe('Depende del periodo')
+      expect(nota('mf-vencidas')).toBe('No depende del periodo')
+      expect(nota('mf-por-vencer')).toBe('No depende del periodo')
+      expect(nota('mf-clientes-finalizados')).toBe('Total, sin importar el periodo')
+      expect(wrapper.find('[data-tarjeta="mf-clientes-finalizados"] [data-en-periodo]').text()).toContain('en el periodo')
+      expect(wrapper.find('[data-seccion="mf-vencimientos"]').text()).toMatch(/No dependen del periodo/)
+      expect(wrapper.find('[data-seccion="mf-finalizados"]').text()).toMatch(/Depende del periodo/)
+    })
+
+    it('el encabezado menciona las etapas 5 a 15 solo cuando llega el bloque nuevo', async () => {
+      const sin = await abrir()
+      expect(sin.wrapper.find('[data-descripcion]').text()).toMatch(/etapas 0 a 4/)
+      expect(sin.wrapper.find('[data-descripcion]').text()).not.toMatch(/5 a 15/)
+      const con2 = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      const texto = con2.wrapper.find('[data-descripcion]').text()
+      expect(texto).toMatch(/etapas 0 a 4/)
+      expect(texto).toMatch(/etapas 5 a 15/)
+    })
+
+    it('el supervisor la ve junto al avance por asesor', async () => {
+      const { wrapper } = await abrir('supervisor', { ...con(MODALIDADES_FINALIZACION), alcance: 'supervisor', por_asesor: POR_ASESOR })
+      expect(seccion(wrapper).exists()).toBe(true)
+      expect(wrapper.find('[data-seccion="por-asesor"]').exists()).toBe(true)
+    })
+
+    it('no cambia la consulta: sigue pidiendo /ruta/reportes con periodo y fecha', async () => {
+      const { fetchMock } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      expect(pedidos(fetchMock)).toEqual([{ periodo: 'semanal', fecha: hoyISO() }])
+    })
+
+    it('el PDF se sigue descargando con la sección presente', async () => {
+      const { wrapper, fetchMock } = await abrir('asesor', con(MODALIDADES_FINALIZACION))
+      URL.createObjectURL = vi.fn(() => 'blob:reporte')
+      URL.revokeObjectURL = vi.fn()
+      const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+      await wrapper.find('button[data-accion="exportar-pdf"]').trigger('click')
+      await vi.waitFor(() => expect(fetchMock.raw).toHaveBeenCalledTimes(1))
+      expect(String(fetchMock.raw.mock.calls[0]![0])).toContain('/ruta/reportes/pdf?periodo=semanal')
+      clic.mockRestore()
+    })
   })
 })
