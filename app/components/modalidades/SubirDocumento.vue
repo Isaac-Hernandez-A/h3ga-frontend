@@ -46,7 +46,7 @@ const apiModalidades = useModalidadesApi();
 const apiDocumentos = useDocumentos();
 const toast = useToast();
 
-const tipo = ref<number | null>(null);
+const tipo = ref<number | undefined>(undefined);
 const modalidadSeleccionada = ref<ModalidadId>(props.modalidad);
 const archivo = ref<File | null>(null);
 const error = ref("");

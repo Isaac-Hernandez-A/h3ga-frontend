@@ -711,7 +711,7 @@ watch(tab, (nuevaTab) => {
           </div>
         </div>
         <SeccionModalidad
-          v-else-if="seleccionado && tab !== 'resumen'"
+          v-else-if="seleccionado"
           :key="`${detalle.cliente.id}-${tab}`"
           :cliente-id="detalle.cliente.id"
           :modalidad="tab"

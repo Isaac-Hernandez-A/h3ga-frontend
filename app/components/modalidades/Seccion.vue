@@ -548,7 +548,7 @@ const documentoSeleccionado = ref<DocumentoBackend | null>(null);
 
 // Campos de edición
 const nombreEditado = ref("");
-const tipoEditado = ref<number | null>(null);
+const tipoEditado = ref<number | undefined>(undefined);
 const modalidadDestino = ref<ModalidadId>(props.modalidad);
 const archivoNuevo = ref<File | null>(null);
 
