@@ -2,14 +2,13 @@
 import { nombresModalidad } from '~/components/modalidades/datos'
 import { useModalidadesApi } from '~/composables/useModalidadesApi'
 import type { ClienteListadoBackend, ModalidadBackend, RespuestaClientes } from '~/types/modalidades-api'
-import { estadoGeneralAplicacion, etiquetaSeguimiento, fechaVisible, modalidadBackend, nombreCompletoModalidades, primeraCitaAplicacion } from '~/utils/modalidades-api'
+import { estadoGeneralAplicacion, estatusSeleccionables, etiquetaSeguimiento, fechaVisible, modalidadBackend, nombreCompletoModalidades, primeraCitaAplicacion } from '~/utils/modalidades-api'
 import { ApiError } from '~/utils/api-error'
 import { useGestionSessionStore } from '~/stores/gestion-session'
 
 definePageMeta({ titulo: 'Modalidades' })
 const api = useModalidadesApi()
 const sesion = useGestionSessionStore()
-const asesor = computed(() => [sesion.usuario?.nombre, sesion.usuario?.apellido_paterno, sesion.usuario?.apellido_materno].filter(Boolean).join(' ') || 'No disponible')
 const respuesta = ref<RespuestaClientes | null>(null)
 const cargando = ref(false)
 const error = ref('')
@@ -35,6 +34,7 @@ async function consultar() {
   try {
     const data = await api.clientes({ page: pagina.value, limit: 20, q: busqueda.value.trim() || undefined,
       modalidad: pestana.value !== 'todas' && pestana.value !== 'mixto' ? pestana.value : undefined,
+      combinacion: pestana.value === 'mixto' ? 'mixto' : undefined,
       fecha_desde: desde.value || undefined, fecha_hasta: hasta.value || undefined,
       estatus_id: estatusId.value ? Number(estatusId.value) : undefined })
     if (actual === solicitud) respuesta.value = data
@@ -60,14 +60,14 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     <div class="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_auto_auto_auto] xl:items-end">
         <label class="block text-sm">Buscar cliente<input v-model="busqueda" type="search" placeholder="Buscar..." class="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
-        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in catalogos?.estatus ?? []" :key="item.id" :value="String(item.id)">{{ item.etiqueta }}</option></select></label>
+        <label class="block text-sm">Estatus<select v-model="estatusId" :disabled="!catalogos" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"><option value="">Todos</option><option v-for="item in estatusSeleccionables(catalogos)" :key="item.id" :value="String(item.id)">{{ item.nombre }}</option></select></label>
         <label class="block text-sm">Cita IMSS desde<input v-model="desde" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
         <label class="block text-sm">Cita IMSS hasta<input v-model="hasta" type="date" class="mt-1 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-marca-600"></label>
       </div>
       <div class="mt-2 flex justify-end gap-3 text-sm text-neutral-500"><span>Mostrando <strong class="text-profundo-500">{{ clientesModalidades.length }}</strong> de <strong class="text-profundo-500">{{ respuesta?.pagination.total ?? 0 }}</strong> clientes</span><UButton variant="link" color="neutral" @click="limpiar">Limpiar filtros</UButton></div>
       <p v-if="fechasInvalidas" role="alert" class="text-sm text-red-700">La fecha inicial debe ser anterior a la final.</p>
     </div>
-    <div class="flex gap-2 overflow-x-auto border-b-2 border-neutral-200" role="tablist" aria-label="Filtrar modalidades"><UButton v-for="tab in tabs" :key="tab.id" role="tab" :aria-selected="pestana === tab.id" variant="link" color="neutral" class="shrink-0 border-b-2" :disabled="tab.id === 'mixto'" :title="tab.id === 'mixto' ? 'El backend solo admite combinaciones específicas' : undefined" :class="pestana === tab.id ? 'border-acento-500 text-profundo-500' : 'border-transparent text-profundo-400'" @click="pestana = tab.id">{{ tab.nombre }}</UButton></div>
+    <div class="flex gap-2 overflow-x-auto border-b-2 border-neutral-200" role="tablist" aria-label="Filtrar modalidades"><UButton v-for="tab in tabs" :key="tab.id" role="tab" :aria-selected="pestana === tab.id" variant="link" color="neutral" class="shrink-0 border-b-2" :class="pestana === tab.id ? 'border-acento-500 text-profundo-500' : 'border-transparent text-profundo-400'" @click="pestana = tab.id">{{ tab.nombre }}</UButton></div>
     <p v-if="cargando" role="status" class="rounded-xl bg-white p-8 text-center">Cargando clientes…</p>
     <p v-else-if="error" role="alert" class="rounded-xl bg-white p-8 text-center text-red-700">{{ error }} <UButton variant="link" color="neutral" @click="consultar">Reintentar</UButton></p>
     <p v-else class="text-sm">{{ respuesta?.pagination.total ?? 0 }} clientes encontrados</p>
@@ -78,68 +78,65 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
   class="flex min-w-0 flex-col rounded-xl border-2 border-neutral-200 bg-white p-4 shadow-sm"
 >
   <!-- Icono, nombre del cliente y estado general -->
-  <div class="flex items-center gap-3">
-    <UIcon
-      name="i-lucide-circle-user-round"
-      mode="svg"
-      class="size-10 shrink-0 text-profundo-500"
-    />
+  <div class="flex items-center gap-3 border-b border-neutral-200 pb-3">
+  <UIcon
+    name="i-lucide-circle-user-round"
+    mode="svg"
+    class="size-10 shrink-0 text-profundo-500"
+  />
 
-    <h3 class="min-w-0 flex-1 break-words text-sm font-semibold leading-tight text-profundo-500">
+  <!-- Nombre y estado en vertical -->
+  <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+    <h3 class="min-w-0 break-words text-sm font-semibold leading-tight text-profundo-500">
       {{ nombreCompletoModalidades(cliente) }}
     </h3>
 
     <span
-  class="shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-medium"
-  :class="{
-    'border-green-500 bg-green-100 text-green-700':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'FINALIZADO',
+      class="shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-medium"
+      :class="{
+        'border-green-500 bg-green-100 text-green-700':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'FINALIZADO',
 
-    'border-red-400 bg-red-100 text-red-600':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'CANCELADO',
+        'border-red-400 bg-red-100 text-red-600':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'CANCELADO',
 
-    'border-yellow-500 bg-yellow-100 text-yellow-700':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'PENDIENTE',
+        'border-yellow-500 bg-yellow-100 text-yellow-700':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'PENDIENTE',
 
-    'border-marca-500 bg-marca-50 text-marca-700':
-      estadoGeneralAplicacion(cliente.seguimiento) === 'EN PROCESO',
+        'border-marca-500 bg-marca-50 text-marca-700':
+          estadoGeneralAplicacion(cliente.seguimiento) === 'EN PROCESO',
 
-    'border-neutral-300 bg-neutral-100 text-neutral-500':
-      !estadoGeneralAplicacion(cliente.seguimiento)
-  }"
+        'border-neutral-300 bg-neutral-100 text-neutral-500':
+          !estadoGeneralAplicacion(cliente.seguimiento)
+      }"
+    >
+      {{ estadoGeneralAplicacion(cliente.seguimiento) ?? 'No disponible' }}
+    </span>
+  </div>
+</div>
+<!-- Cita IMSS -->
+<div
+  class="mt-4 flex items-center justify-between rounded-lg border border-marca-700/40 bg-marca-50 px-3 py-5 text-sm"
 >
-  {{ estadoGeneralAplicacion(cliente.seguimiento) ?? 'No disponible' }}
-</span>
-  </div>
+  <span class="flex items-center gap-2 text-neutral-600">
+    <UIcon
+      name="i-lucide-calendar-days"
+      class="size-4"
+    />
+    Cita IMSS
+  </span>
 
-  <!-- Cuadro del asesor -->
-  <div class="mt-4 w-full rounded-lg border border-marca-400 bg-marca-50 px-3 py-2.5">
-    <div class="flex items-center gap-2 text-sm text-profundo-400">
-      <UIcon
-        name="i-lucide-circle-user-round"
-        mode="svg"
-        class="size-4 shrink-0"
-      />
-      <span>Asesor(a)</span>
-    </div>
-
-    <p class="mt-1 break-words text-sm font-semibold text-profundo-500">
-      {{ asesor }}
-    </p>
-  </div>
-
-  <!-- Fecha de ingreso -->
-  <div class="my-3 flex justify-between gap-2 border-y border-neutral-200 py-2 text-xs text-neutral-500">
-    <span>Fecha de ingreso</span>
-    <span>{{ fechaVisible(cliente.fecha_ingreso) }}</span>
-  </div>
+  <strong>
+    {{ cita(cliente) ? fechaVisible(cita(cliente)) : 'Sin cita registrada' }}
+  </strong>
+</div>
 
   <!-- Modalidades activas -->
-  <p class="text-xs uppercase text-neutral-500">
+  <p class="mt-4 mb-1 text-xs uppercase text-neutral-500">
     Modalidades activas
   </p>
 
-  <div class="mt-1 flex min-h-7 flex-wrap gap-1">
+  <div class="mt-1 flex min-h-7 flex-wrap gap-2">
     <span
       v-for="seguimiento in cliente.seguimiento.modalidades"
       :key="seguimiento.modalidad"
@@ -157,7 +154,7 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
     </span>
   </div>
 
-  <!-- Cita IMSS -->
+  <!-- Fecha de ingreso -->
   <div class="mb-4 mt-3">
     <p class="flex items-center gap-1.5 text-xs text-neutral-500">
       <UIcon
@@ -165,27 +162,26 @@ function cita(cliente: ClienteListadoBackend) { return primeraCitaAplicacion(cli
         mode="svg"
         class="size-4 shrink-0"
       />
-      Cita IMSS
+      Fecha de ingreso
     </p>
 
     <p class="mt-1 text-sm">
-      {{ cita(cliente) ? fechaVisible(cita(cliente)) : 'Sin cita registrada' }}
+     {{ fechaVisible(cliente.fecha_ingreso) }}
     </p>
   </div>
 
-  <!-- Botones horizontales de ancho completo -->
-  <div class="mt-auto grid w-full grid-rows-1 gap-2">
-    <UButton
-      :to="`/modalidades/${cliente.id}`"
-      icon="i-lucide-arrow-right"
-      color="warning"
-      class="w-full justify-center"
-    >
-      Ver detalles
-    </UButton>
+  <!-- Botones de acciones -->
+<div class="mt-auto grid grid-rows-2 gap-2">
+  <UButton
+    :to="`/modalidades/${cliente.id}`"
+    icon="i-lucide-badge-info"
+    class="justify-center bg-acento-500 text-profundo-900 hover:bg-acento-400 active:bg-acento-600"
+  >
+    Ver detalles
+  </UButton>
 
     <UButton
-      :to="`/modalidades/${cliente.id}?tab=archivos`"
+      :to="`/clientes/${cliente.id}/archivos`"
       icon="i-lucide-folder-open"
       variant="outline"
       color="neutral"

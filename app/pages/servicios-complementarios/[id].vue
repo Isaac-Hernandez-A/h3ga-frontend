@@ -17,7 +17,7 @@ import { useGestionSessionStore } from "~/stores/gestion-session";
 import { ApiError } from "~/utils/api-error";
 import DocumentosPanel from "~/components/servicios-complementarios/DocumentosPanel.vue";
 import AgendaPanel from "~/components/servicios-complementarios/AgendaPanel.vue";
-import ModalidadesPerfil from "~/components/modalidades/ModalidadesPerfil.vue";
+import ServiciosClientePerfil from "~/components/servicios-complementarios/ServiciosClientePerfil.vue";
 
 definePageMeta({ titulo: "Servicios complementarios" });
 const route = useRoute();
@@ -259,7 +259,7 @@ onMounted(() => {
     >
     <template v-else>
       <div class="grid grid-cols-1 items-start gap-6 desktop:grid-cols-12">
-        <ModalidadesPerfil
+        <ServiciosClientePerfil
           v-if="clientePerfil"
           :cliente="clientePerfil"
           :seguimiento="[]"
