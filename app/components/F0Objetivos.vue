@@ -3,6 +3,7 @@ import type { Cliente } from '~/types/cliente'
 import type { ObjetivoEspecifico } from '~/types/f0'
 import type { ModalidadBackend } from '~/types/modalidades-api'
 import { ApiError } from '~/utils/api-error'
+import { MENSAJE_OBJETIVO_REQUERIDO, mensajeValidacionDiagnostico } from '~/utils/errores-diagnostico'
 
 const props = defineProps<{ cliente: Cliente, catalogo: ObjetivoEspecifico[], marcados: number[] }>()
 const emit = defineEmits<{ cliente: [cliente: Cliente], objetivos: [ids: number[]] }>()
@@ -25,7 +26,12 @@ const OBJETIVOS_CLIENTE = [
   { valor: 'negativa_pension', etiqueta: 'Negativa de pensión' },
 ]
 
-const objetivoCliente = ref<string>(props.cliente.objetivo_cliente)
+const objetivoCliente = ref<string>(props.cliente.objetivo_cliente ?? '')
+const errorObjetivo = ref<string | null>(null)
+const selectorObjetivo = useTemplateRef<HTMLSelectElement>('selectorObjetivo')
+watch(objetivoCliente, (valor) => {
+  if (valor) errorObjetivo.value = null
+})
 const seleccion = ref(new Set<number>(props.marcados))
 const error = ref<string | null>(null)
 
@@ -186,9 +192,19 @@ async function verificarAntesDeGuardar() {
 }
 
 async function enviar(): Promise<boolean> {
-  if (guardando.value || consultandoAsignaciones.value) return false
+  if (guardando.value) return false
+  // Validación previa: sin objetivo no se hace ninguna petición.
+  if (!objetivoCliente.value) {
+    errorObjetivo.value = MENSAJE_OBJETIVO_REQUERIDO
+    await nextTick()
+    selectorObjetivo.value?.focus()
+    return false
+  }
+  if (consultandoAsignaciones.value) return false
   guardando.value = true
   let intentoGuardar = false
+  // Escrituras que ya se completaron; sirven para avisar con claridad si el guardado quedó a medias.
+  const guardado: string[] = []
   try {
     if (recuperacionPendiente.value) {
       error.value = await recuperarEstado()
@@ -213,9 +229,11 @@ async function enviar(): Promise<boolean> {
       },
     )
     emit('cliente', actualizado)
+    guardado.push('el objetivo del cliente')
 
     await objetivos.reemplazar(ids)
     emit('objetivos', ids)
+    guardado.push('los servicios / estrategias')
 
     if (necesitaAsignar) {
       if (crearDiagnostico) await diagnostico.crear({})
@@ -232,7 +250,12 @@ async function enviar(): Promise<boolean> {
       error.value = `Conflicto (409): ${e.message || 'Las asignaciones cambiaron.'} ${recuperado ? 'Se recuperó el estado guardado. Revisa las modalidades y los objetivos.' : 'No se pudo completar la verificación del estado guardado. Inténtalo nuevamente.'}`
     }
     else {
-      error.value = `${e.message || 'No se pudo completar el guardado.'}${intentoGuardar ? (recuperado ? ' Se recuperó el estado guardado; algunas operaciones pudieron completarse.' : ' No se pudo verificar el estado guardado. Inténtalo nuevamente.') : ''}`
+      // Nunca se muestra el texto crudo de una validación 400 (viene en inglés y con nombres de campo).
+      const base = e.status === 400 ? mensajeValidacionDiagnostico(e) : (e.message || 'No se pudo completar el guardado.')
+      const parcial = guardado.length > 0
+        ? ` Ya se guardó ${guardado.join(' y ')}, pero no se pudo completar el resto. Revisa la selección e inténtalo de nuevo.`
+        : ''
+      error.value = `${base}${parcial}${intentoGuardar && !recuperado ? ' No se pudo verificar el estado guardado. Inténtalo nuevamente.' : ''}`
     }
     return false
   }
@@ -246,14 +269,25 @@ defineExpose({ enviar })
 
 <template>
   <div class="space-y-6">
-    <label class="block max-w-sm text-sm font-semibold text-profundo-700">
-      Objetivo del cliente
-      <select
-        v-model="objetivoCliente"
-        name="objetivo_cliente"
-        :disabled="guardando"
-        class="mt-1 w-full rounded-lg border border-marca-200 bg-white px-3 py-2.5 text-base font-normal text-neutral-900"
-      >
+    <div class="max-w-sm">
+      <label class="block text-sm font-semibold text-profundo-700">
+        Objetivo del cliente
+        <select
+          ref="selectorObjetivo"
+          v-model="objetivoCliente"
+          name="objetivo_cliente"
+          :disabled="guardando"
+          :aria-invalid="errorObjetivo ? 'true' : undefined"
+          :aria-describedby="errorObjetivo ? 'objetivo-cliente-error' : undefined"
+          class="mt-1 w-full rounded-lg border bg-white px-3 py-2.5 text-base font-normal text-neutral-900"
+          :class="errorObjetivo ? 'border-red-600' : 'border-marca-200'"
+        >
+          <option
+            value=""
+            disabled
+          >
+            Selecciona una opción
+          </option>
         <option
           v-for="o in OBJETIVOS_CLIENTE"
           :key="o.valor"
@@ -262,7 +296,16 @@ defineExpose({ enviar })
           {{ o.etiqueta }}
         </option>
       </select>
-    </label>
+      </label>
+      <p
+        v-if="errorObjetivo"
+        id="objetivo-cliente-error"
+        role="alert"
+        class="mt-1 text-sm font-medium text-red-700"
+      >
+        {{ errorObjetivo }}
+      </p>
+    </div>
 
     <div>
       <h4 class="mb-3 text-lg font-semibold text-profundo-700">
