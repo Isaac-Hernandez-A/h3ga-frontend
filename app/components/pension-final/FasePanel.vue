@@ -10,7 +10,7 @@ import type {
 import { etapasFinal } from "~/utils/pension-final-etapas";
 import { usePensionFinalApi } from "~/composables/usePensionFinalApi";
 import { ApiError } from "~/utils/api-error";
-import { adaptarDocumento, ESTATUS_NO_APLICA_ID, estatusSeleccionablesPf, fechaIsoAVisible } from "~/utils/pension-final-api";
+import { ESTATUS_NO_APLICA_ID, estatusSeleccionablesPf } from "~/utils/pension-final-api";
 import type { ProcesoFinalEstatusApi } from "~/types/pension-final-api";
 
 const props = defineProps<{
@@ -363,27 +363,13 @@ async function subir(payload: {
 
   try {
     if (editando) {
-      const respuesta = await api.actualizarDocumento(
+      await api.actualizarDocumento(
         editando.id,
         {
           tipo_documento_id: payload.tipo_documento_id,
         },
         payload.archivo,
       );
-
-      const actualizado = adaptarDocumento(respuesta);
-
-      const indice = props.fase.documentos.findIndex(
-        (d) => d.id === editando.id,
-      );
-
-      if (indice !== -1) {
-        props.fase.documentos.splice(indice, 1, {
-          ...editando,
-          nombre: actualizado.nombre,
-          tipo: actualizado.tipo,
-        });
-      }
     } else {
       if (!payload.archivo) {
         toast.add({

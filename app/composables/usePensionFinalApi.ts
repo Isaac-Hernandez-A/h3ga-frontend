@@ -73,7 +73,7 @@ export function usePensionFinalApi() {
     ) => api.patch<ProcesoFinalDocumentoApi>(rutas.documento(documentoId), construirFormDataDocumento({ ...dto, file: file ?? undefined })),
 
     eliminarDocumento: (documentoId: string) =>
-      api.delete<void>(rutas.documento(documentoId)),
+      api.delete(rutas.documento(documentoId)),
 
     visualizarDocumento: (documentoId: string, nombreSugerido = 'documento') =>
       api.obtenerArchivo(rutas.documentoVisualizar(documentoId), nombreSugerido),

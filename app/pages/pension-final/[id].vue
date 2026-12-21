@@ -2,7 +2,7 @@
 import type { FaseId, PestanaFinal, PestanaResolucion } from "~/types/pension-final";
 import { ApiError } from "~/utils/api-error";
 import { usePensionFinalApi } from "~/composables/usePensionFinalApi";
-import { adaptarClienteDetalle, adaptarClienteFinalDetalle, adaptarCobranza, adaptarCompromiso, fechaIsoAVisible } from "~/utils/pension-final-api";
+import { adaptarClienteDetalle, adaptarClienteFinalDetalle, adaptarCobranza, adaptarCompromiso } from "~/utils/pension-final-api";
 import type { ClientePersonaApiMin, DatosInstitucionalesPfMin, HistorialLaboralPfMin } from "~/utils/pension-final-api";
 
 definePageMeta({ titulo: "Proceso final" });
